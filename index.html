@@ -1,3 +1,4 @@
+
 <!doctype html>
 <html lang="ja">
 <head>
@@ -5,618 +6,778 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#08101d">
 <link rel="manifest" href="manifest.json">
-<title>XAUUSD JUDGE</title>
+<title>XAUUSD JUDGE 2.0</title>
 <style>
+:root{
+ --bg:#08101d;
+ --card:#111c2e;
+ --cell:#0b1424;
+ --border:#25344d;
+ --text:#f5f7fb;
+ --muted:#9fb0c9;
+ --green:#72e6ad;
+ --red:#ff7d8b;
+ --yellow:#f5b942;
+}
 *{box-sizing:border-box}
-body{margin:0;background:#08101d;color:#f5f7fb;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
-main{max-width:720px;margin:auto;padding:18px 14px 70px}
-h1{margin:0;font-size:25px} .sub{color:#9fb0c9;font-size:12px}
-.card{background:#111c2e;border:1px solid #25344d;border-radius:18px;padding:16px;margin:12px 0}
+body{
+ margin:0;background:var(--bg);color:var(--text);
+ font-family:-apple-system,BlinkMacSystemFont,sans-serif;
+ font-variant-numeric:tabular-nums;
+}
+main{
+ max-width:760px;margin:auto;
+ padding:18px 14px calc(95px + env(safe-area-inset-bottom));
+}
+h1{font-size:23px;margin:0}
+h2{font-size:13px;color:var(--muted);margin:0 0 14px}
+.sub{font-size:11px;color:var(--muted);line-height:1.6}
+.header{display:flex;justify-content:space-between;align-items:center}
+.card{
+ background:var(--card);border:1px solid var(--border);
+ border-radius:18px;padding:15px;margin:12px 0;
+}
 .hero{text-align:center;padding:24px 14px}
-.price{font-size:42px;font-weight:850;letter-spacing:.5px;margin:10px 0}
-.judge{font-size:34px;font-weight:900;margin:8px 0}
-.long{color:#72e6ad} .short{color:#ff7d8b} .wait{color:#f5b942}
-.grid{display:grid;grid-template-columns:1fr 1fr;gap:9px}
-.tf,.metric{background:#0b1424;border:1px solid #25344d;border-radius:12px;padding:12px}
-.tf b{float:right} .up{color:#72e6ad} .down{color:#ff7d8b} .flat{color:#c4cedd}
-.row{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid #25344d}
+.price{font-size:40px;font-weight:850;margin:12px 0}
+.judge{font-size:36px;font-weight:900;margin:8px 0}
+.big{font-size:24px;font-weight:800}
+.green{color:var(--green)}
+.red{color:var(--red)}
+.yellow{color:var(--yellow)}
+.muted{color:var(--muted)}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.grid3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.cell{
+ background:var(--cell);border:1px solid var(--border);
+ border-radius:12px;padding:12px;min-width:0;
+}
+.cell label{display:block;font-size:11px;color:var(--muted);margin-bottom:6px}
+.cell strong{font-size:19px;overflow-wrap:anywhere}
+.row{
+ display:flex;justify-content:space-between;align-items:center;
+ gap:12px;padding:10px 0;border-bottom:1px solid var(--border);
+ font-size:13px;
+}
 .row:last-child{border-bottom:0}
-.label{color:#9fb0c9}
-.reason{line-height:1.55;color:#dbe5f5}
-.status{display:flex;justify-content:center;align-items:center;gap:7px;margin-top:12px;color:#9fb0c9;font-size:12px}
-.dot{width:9px;height:9px;border-radius:50%;background:#24c77a;box-shadow:0 0 10px #24c77a}
-.dot.err{background:#ff5c6c;box-shadow:none}
-.small{font-size:11px;color:#71839e;margin-top:8px;text-align:center}
-
-.section-title{color:#9fb0c9;font-size:12px;margin-bottom:10px}
-.zone-state{font-size:18px;font-weight:850}.action{font-size:13px;line-height:1.55;margin-top:8px;color:#dbe5f5}
-.points{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.chk{background:#0b1424;border:1px solid #25344d;border-radius:10px;padding:10px 8px;font-size:12px}
-.chk input{width:17px;height:17px}.chk.auto{border-color:#24c77a}.chk.auto span{color:#72e6ad;font-weight:800}.timing{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.timing button{border:1px solid #25344d;background:#0b1424;color:#dbe5f5;border-radius:10px;padding:11px 7px}.timing button.auto{border-color:#24c77a;color:#72e6ad;font-weight:800}
-.timing button.on{border-color:#f5b942;color:#f5b942;font-weight:800}.finalbox{text-align:center}.final-judge{font-size:32px;font-weight:900;margin:7px 0}
-
-/* v1.6 初動方向性分析：既存パネルと独立 */
-.im-header{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
-.im-tag{font-size:12px;font-weight:800;padding:6px 10px;border-radius:999px;background:#233047;color:#c4cedd;text-align:center}
-.im-tag.up{background:#123c30;color:#72e6ad}.im-tag.down{background:#46232f;color:#ff7d8b}
-.im-tag.warn{background:#453619;color:#f5b942}
-.im-cell{background:#0b1424;border:1px solid #25344d;border-radius:12px;padding:12px;min-width:0}
-.im-cell .label{font-size:12px;display:block;margin-bottom:6px}.im-value{font-size:20px;font-weight:850;overflow-wrap:anywhere}
-.im-track{height:12px;background:#26334b;border-radius:99px;overflow:hidden;margin:12px 0 5px}
-.im-track>div{height:100%;width:0;background:#9fb0c9;transition:width .2s}
-.im-note{font-size:13px;line-height:1.6;color:#dbe5f5;margin-top:10px}
-.im-foot{font-size:11px;color:#9fb0c9;margin-top:10px}
-
-
-/* Independent scenario panels; no changes to existing judge calculations */
-.scenario-value{font-size:19px;font-weight:800;margin:6px 0}.scenario-note{font-size:12px;line-height:1.65;color:#9fb0c9}.scenario-body{font-size:13px;line-height:1.75;color:#dbe5f5;white-space:pre-line}.news-ja{font-size:13px;color:#72e6ad;line-height:1.6;margin:5px 0}.scenario-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.scenario-grid>div{background:#0b1424;border:1px solid #25344d;border-radius:12px;padding:12px}
-
-/* FRB NEWS: existing judge logic remains independent */
-.news-head{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
-.news-pill{font-size:11px;padding:5px 9px;border-radius:999px;background:#26344c;color:#c4cedd}
-.news-pill.high{background:#512331;color:#ff9aab}.news-pill.elevated{background:#453619;color:#f5b942}
-.news-list{margin-top:12px}.news-item{padding:12px 0;border-top:1px solid #25344d}
-.news-item a{color:#dbe5f5;text-decoration:none;font-size:14px;line-height:1.55;overflow-wrap:anywhere}
-.news-meta{font-size:11px;color:#9fb0c9;margin-top:7px;display:flex;gap:8px;flex-wrap:wrap}
-.news-msg{color:#9fb0c9;font-size:12px;line-height:1.6;margin-top:10px}
+.row span{color:var(--muted)}
+.row b{text-align:right;overflow-wrap:anywhere}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:12px}
+th,td{padding:10px 6px;border-bottom:1px solid var(--border);text-align:right;white-space:nowrap}
+th{color:var(--muted);font-size:10px;font-weight:600}
+th:first-child,td:first-child{text-align:left}
+nav{
+ position:fixed;bottom:0;left:0;right:0;
+ display:grid;grid-template-columns:repeat(5,1fr);
+ background:#0d1728;border-top:1px solid var(--border);
+ padding:9px 5px calc(9px + env(safe-area-inset-bottom));
+ z-index:20;
+}
+nav button{
+ border:0;background:none;color:var(--muted);
+ font-size:10px;font-weight:700;padding:5px 0;
+}
+nav button span{display:block;font-size:23px;margin-bottom:4px}
+nav button.active{color:var(--green)}
+section[hidden]{display:none}
+.status{font-size:11px;color:var(--muted);margin-top:12px}
+.badge{border:1px solid var(--border);border-radius:20px;padding:6px 10px;font-size:11px}
+.track{height:9px;background:#26344c;border-radius:10px;overflow:hidden;margin-top:6px}
+.fill{height:100%;background:var(--green)}
+.note{font-size:12px;color:var(--muted);line-height:1.7;margin-top:10px}
+a{color:#b9d4ff;text-decoration:none}
+.news{padding:12px 0;border-bottom:1px solid var(--border)}
+details{margin:10px 0}
+summary{font-size:13px;color:var(--muted);cursor:pointer;padding:8px 0}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:11px}
 </style>
 </head>
-<body><main>
-<h1>XAUUSD JUDGE</h1>
-<div class="sub">TradingView → Cloudflare Worker → Live PWA</div>
-
-<div class="card hero">
-  <div class="sub">CURRENT PRICE</div>
-  <div id="price" class="price">----</div>
-  <div id="judge" class="judge wait">WAIT</div>
-  <div id="reason" class="reason">データ取得中...</div>
-  <div class="status"><span id="dot" class="dot"></span><span id="live">CONNECTING</span></div>
-  <div id="updated" class="small"></div>
+<body>
+<main>
+<div class="header">
+ <div>
+  <h1>XAUUSD JUDGE</h1>
+  <div class="sub">APP v2.0 / CORE <span id="version">--</span></div>
+ </div>
+ <div id="connection" class="badge yellow">CONNECTING</div>
 </div>
 
-<div class="card">
-  <div class="sub" style="margin-bottom:10px">MULTI TIMEFRAME</div>
-  <div class="grid">
-    <div class="tf">4H <b id="h4">--</b></div>
-    <div class="tf">1H <b id="h1">--</b></div>
-    <div class="tf">15M <b id="m15">--</b></div>
-    <div class="tf">5M <b id="m5">--</b></div>
+<section id="judgeTab">
+ <div class="card hero">
+  <div class="sub">XAUUSD / 1 MINUTE</div>
+  <div id="price" class="price">--</div>
+  <div id="judge" class="judge yellow">WAIT</div>
+  <div id="reason">データ取得中</div>
+  <div id="initial" class="status">--</div>
+  <div id="received" class="status">--</div>
+ </div>
+ <div class="card">
+  <h2>MARKET ENVIRONMENT</h2>
+  <div id="environment" class="grid"></div>
+ </div>
+ <div class="card">
+  <h2>POINT 1 - 9</h2>
+  <div id="points" class="grid grid3"></div>
+  <div class="note">P7・P8は環境判断用。各パターンは独立判定。</div>
+ </div>
+ <div class="card">
+  <h2>SETUP / POSITION</h2>
+  <div id="setup"></div>
+ </div>
+ <div class="card">
+  <h2>ENTRY / TP / SL</h2>
+  <div id="position"></div>
+ </div>
+ <div class="card">
+  <h2>RISK REWARD</h2>
+  <div id="rr" class="grid"></div>
+  <div id="targets"></div>
+ </div>
+ <div class="card">
+  <h2>1M TIMING</h2>
+  <div id="timing" class="grid"></div>
+ </div>
+ <div class="card">
+  <h2>INITIAL MOVE</h2>
+  <div id="initialMove"></div>
+ </div>
+ <div class="card">
+  <h2>LAST EXIT</h2>
+  <div id="lastExit"></div>
+ </div>
+</section>
+
+<section id="techTab" hidden>
+ <div class="card">
+  <h2>DOW THEORY / MULTI TIMEFRAME</h2>
+  <div id="dow" class="scroll"></div>
+ </div>
+ <div class="card">
+  <h2>EMA 20 / 75 / 200 / 700</h2>
+  <div id="ema" class="scroll"></div>
+ </div>
+ <div class="card">
+  <h2>SUPPORT / RESISTANCE</h2>
+  <div id="zone"></div>
+ </div>
+ <div class="card">
+  <h2>HORIZONTAL LEVELS</h2>
+  <div id="levels"></div>
+ </div>
+ <div class="card">
+  <h2>EMA STATE</h2>
+  <div id="emaState"></div>
+ </div>
+</section>
+
+<section id="statsTab" hidden>
+ <div class="card">
+  <h2>PERFORMANCE</h2>
+  <div id="performance" class="grid grid3"></div>
+  <div class="note">Pine内部の検証成績です。実口座の取引履歴ではありません。</div>
+ </div>
+ <div class="card">
+  <h2>PATTERN PERFORMANCE</h2>
+  <div id="patternStats" class="scroll"></div>
+  <div id="patternBars"></div>
+ </div>
+ <div class="card">
+  <h2>LONG / SHORT</h2>
+  <div id="directionStats"></div>
+ </div>
+ <div class="card">
+  <h2>SESSION PERFORMANCE / JST</h2>
+  <div id="sessionStats"></div>
+ </div>
+ <div class="card">
+  <h2>P2 / P3 DETAILS</h2>
+  <div id="patternDetails"></div>
+ </div>
+</section>
+
+<section id="diagTab" hidden>
+ <div class="card">
+  <h2>PATTERN DIAGNOSTICS</h2>
+  <div id="diagnostics"></div>
+ </div>
+ <div class="card">
+  <h2>RR REJECTION</h2>
+  <div id="rrDiag"></div>
+ </div>
+ <div class="card">
+  <h2>PROFIT PROTECTION</h2>
+  <div id="protection"></div>
+ </div>
+ <div class="card">
+  <h2>EXTENDED DIAGNOSTICS</h2>
+  <div id="extended"></div>
+ </div>
+ <div class="card">
+  <h2>RAW DATA</h2>
+  <details>
+   <summary>受信JSONを表示</summary>
+   <pre id="raw">--</pre>
+  </details>
+ </div>
+</section>
+
+<section id="fundTab" hidden>
+ <div class="card">
+  <h2>FUNDAMENTAL ANALYSIS / CHATGPT</h2>
+  <div id="fundamental" class="note">
+   ChatGPT分析APIは未接続です。
+   現時点では売買方向に反映しません。
   </div>
-</div>
-
-<div class="card">
-  <div class="row"><span class="label">EMA20</span><b id="ema20">--</b></div>
-  <div class="row"><span class="label">EMA75</span><b id="ema75">--</b></div>
-  <div class="row"><span class="label">EMA200</span><b id="ema200">--</b></div>
-  <div class="row"><span class="label">EMA200接近</span><b id="near">--</b></div>
-  <div class="row"><span class="label">環境</span><b id="env">--</b></div>
-</div>
-
-<div class="card">
-  <div class="row"><span class="label">1H Zone High</span><b id="zh">--</b></div>
-  <div class="row"><span class="label">1H Zone Low</span><b id="zl">--</b></div>
-  <div class="row"><span class="label">現在地</span><b id="zoneState" class="zone-state">--</b></div>
-  <div id="zoneAction" class="action">ゾーン判定待ち</div>
-  <div class="row"><span class="label">受信時刻</span><b id="received">--</b></div>
-</div>
-<div class="card">
-<div class="section-title">POINT 1〜9（自動判定）</div>
-<div class="points" id="points">
-<div class="chk">P1 <span id="p1v">--</span></div><div class="chk">P2 <span id="p2v">--</span></div><div class="chk">P3 <span id="p3v">--</span></div>
-<div class="chk">P4 <span id="p4v">--</span></div><div class="chk">P5 <span id="p5v">--</span></div><div class="chk">P6 <span id="p6v">--</span></div>
-<div class="chk">P7 <span id="p7v">--</span></div><div class="chk">P8 <span id="p8v">--</span></div><div class="chk">P9 <span id="p9v">--</span></div>
-</div>
-<div class="row"><span class="label">LONG POINTS</span><b id="longPoints" class="long">0</b></div>
-<div class="row"><span class="label">SHORT POINTS</span><b id="shortPoints" class="short">0</b></div>
-</div>
-<div class="card"><div class="section-title">1分足タイミング（自動判定）</div><div class="timing">
-<button data-timing="reject" disabled>拒否反応 <b>--</b></button><button data-timing="range" disabled>揉み合い <b>--</b></button>
-<button data-timing="break" disabled>終値ブレイク <b>--</b></button><button data-timing="hold" disabled>次足維持 <b>--</b></button>
-<button data-timing="retest" disabled>リテスト成功 <b>--</b></button></div></div>
-<div class="card finalbox"><div class="section-title">FINAL JUDGE</div>
-<div id="finalJudge" class="final-judge wait">WAIT</div><div id="finalReason" class="reason">データ取得中...</div></div>
-
-<!-- v1.6: 1〜5分の初動方向性分析（FINAL JUDGEとは別判定） -->
-<div class="card" id="initial-panel">
-  <div class="im-header"><div class="section-title" style="margin:0">INITIAL MOVE / 1〜5分先</div><span id="imState" class="im-tag">データ待ち</span></div>
-  <div class="grid">
-    <div class="im-cell"><span class="label">初動方向</span><div id="imDirection" class="im-value flat">--</div></div>
-    <div class="im-cell"><span class="label">継続スコア</span><div id="imScore" class="im-value">-- / 100</div></div>
-    <div class="im-cell"><span class="label">経過本数（1分足）</span><div id="imAge" class="im-value">-- / 5</div></div>
-    <div class="im-cell"><span class="label">検知レンジ</span><div id="imRange" class="im-value" style="font-size:15px">--</div></div>
+ </div>
+ <div class="card">
+  <h2>FRB OFFICIAL NEWS</h2>
+  <div id="newsStatus" class="sub">取得中</div>
+  <div id="newsList"></div>
+  <div class="note">
+   ニュースの重要度は見出しの分類です。
+   売買方向や値動きの予測ではありません。
   </div>
-  <div class="im-track"><div id="imBar"></div></div>
-  <div id="imNote" class="im-note">初動データを取得中です。</div>
-  <div id="imFresh" class="im-foot">スコアは条件一致度であり、上昇・下落確率ではありません。</div>
+ </div>
+</section>
+
+<div class="note">
+ 相場データ：10秒ごとに取得<br>
+ 受信停止時は新規判定として使用しないでください。
 </div>
-
-<!-- ★追加：根拠チェック（HoldJudge）の表示場所 -->
-<div id="hj-slot"></div>
-
-
-
-<!-- Independent technical scenarios: do not alter FINAL JUDGE -->
-<div class="card" id="scenario-panel">
-  <div class="section-title">XAUUSD 想定レンジ・戦略（テクニカル参考）</div>
-  <div class="scenario-grid">
-    <div><div class="label">短期（1〜15分）</div><div class="scenario-value" id="rangeShort">算出待ち</div><div class="scenario-note" id="rangeShortBasis">レンジ上限・下限の受信待ち</div></div>
-    <div><div class="label">当日（参考ゾーン）</div><div class="scenario-value" id="rangeDay">算出待ち</div><div class="scenario-note" id="rangeDayBasis">1Hゾーンを参考表示。日足予測ではありません</div></div>
-  </div>
-  <div class="row"><span class="label">現在の優勢方向</span><b id="strategyBias">--</b></div>
-  <div id="strategyBody" class="scenario-body">TradingViewデータを確認しています。</div>
-  <div class="scenario-note">短期は受信した初動検知レンジ、当日は1Hゾーンを表示します。両方とも将来価格の予測区間ではありません。日中高安値やATRが未連携のため、当日の予想高値・安値は算出しません。データ停止時は戦略を表示しません。</div>
-</div>
-
-<!-- FRB official news: independent panel; does not affect FINAL JUDGE -->
-<div class="card" id="news-panel">
-  <div class="news-head"><div class="section-title" style="margin:0">XAUUSD NEWS / FRB公式情報</div><span id="newsStatus" class="news-pill">取得中</span></div>
-  <div class="row"><span class="label">重要度（取得記事内の最高値）</span><b id="newsRisk">--</b></div>
-  <div class="row"><span class="label">最終収集</span><b id="newsUpdated">--</b></div>
-  <div id="newsList" class="news-list"><div class="news-msg">ニュースを取得しています...</div></div>
-  <div class="news-msg">公式FRBの見出しを自動取得。日本語は定型表現のみの部分訳です。重要度は見出しの分類であり、現在の売買方向や値動きの予測ではありません。記事の公開日時を確認してください。</div>
-</div>
-<div class="small">相場データは10秒ごと、ニュースは5分ごとに確認</div>
 </main>
-<!-- ★追加：HoldJudge本体（同じフォルダに hold-judge.js を置く） -->
+
+<nav>
+ <button class="active" data-tab="judgeTab"><span>◎</span>JUDGE</button>
+ <button data-tab="techTab"><span>▤</span>TECH</button>
+ <button data-tab="statsTab"><span>▥</span>STATS</button>
+ <button data-tab="diagTab"><span>⌁</span>DIAG</button>
+ <button data-tab="fundTab"><span>◉</span>FUND</button>
+</nav>
+
 <script>
-/* hold-judge.js ― 入った根拠が今も生きているかを追うパネル
- *
- * 使い方:
- *   HoldJudge.mount(document.querySelector('main'));
- *   HoldJudge.update({
- *     price: 4147.02,
- *     longPts: 1, shortPts: 1,                       // LONG/SHORT POINTS
- *     dir: { '4H':'DOWN','1H':'DOWN','15M':'DOWN','5M':'DOWN' },   // MULTI TIMEFRAME
- *     ema: { '5M': {20:4141.8, 75:4138.3, 200:4139.8, 700:4150.2}, // 取得できた分だけでOK
- *            '1M': {...}, '15M': {...}, '1H': {...}, '4H': {...} }
- *   });
- * 足りない項目は自動で無視して、残りで計算します。
- */
-(function () {
-  const KEY = 'holdJudge.v1';
-  const TF_W = { '4H': 3, '1H': 2, '15M': 1.5, '5M': 1, '1M': 1 };
-  const COMP_W = { ema: 0.5, dir: 0.3, pts: 0.2, timing: 0.25 }; // EMA位置 / 時間足方向 / ポイント差 / 1分足タイミング(方向付き)
-  const DEF = { pos: null, timeMin: 15, drop: 15, ptsGap: 2, history: [], adds: {} };
-  let S = Object.assign({}, DEF, load());
-  let last = { price: null };
-  let dyn, form;
+"use strict";
 
-  function load() { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } }
-  function save() { localStorage.setItem(KEY, JSON.stringify(S)); }
-  const f = (n, d = 2) => (n == null || isNaN(n)) ? '—' : Number(n).toFixed(d);
-  const today = () => new Date().toLocaleDateString('sv-SE');
-
-  // ---- ブル/ベア% ----
-  function score(d) {
-    const parts = [];
-    if (d.ema && d.price != null) {
-      let b = 0, t = 0;
-      for (const tf in d.ema) for (const p in d.ema[tf]) {
-        const v = d.ema[tf][p]; if (v == null || isNaN(v)) continue;
-        const w = TF_W[tf] || 1; t += w; if (d.price > v) b += w;
-      }
-      if (t) parts.push({ w: COMP_W.ema, r: b / t });
-    }
-    if (d.dir) {
-      let b = 0, t = 0;
-      for (const tf in d.dir) {
-        const w = TF_W[tf] || 1, v = String(d.dir[tf]).toUpperCase();
-        if (v === 'UP') { b += w; t += w; } else if (v === 'DOWN') { t += w; }
-      }
-      if (t) parts.push({ w: COMP_W.dir, r: b / t });
-    }
-    const L = +d.longPts || 0, Sh = +d.shortPts || 0;
-    if (L + Sh > 0) parts.push({ w: COMP_W.pts, r: L / (L + Sh) });
-    if (d.timing) {                                   // 拒否反応・ブレイク・維持・リテストの方向（出ている分だけ）
-      let b = 0, t = 0;
-      for (const k in d.timing) {
-        const v = String(d.timing[k]).toUpperCase();
-        if (v === 'BULL') { b++; t++; } else if (v === 'BEAR') { t++; }
-      }
-      if (t) parts.push({ w: COMP_W.timing, r: b / t });
-    }
-    if (!parts.length) return null;
-    const W = parts.reduce((s, p) => s + p.w, 0);
-    return Math.round(parts.reduce((s, p) => s + p.w * p.r, 0) / W * 100);
-  }
-  const snap = d => ({ bull: score(d), longPts: +d.longPts || 0, shortPts: +d.shortPts || 0, dir: Object.assign({}, d.dir || {}) });
-
-  // ---- 判定 ----
-  function judge() {
-    const p = S.pos, d = p.side === 'LONG' ? 1 : -1, px = last.price;
-    const bull = score(last), my = bull == null ? null : (d === 1 ? bull : 100 - bull);
-    const my0 = p.snap.bull == null ? null : (d === 1 ? p.snap.bull : 100 - p.snap.bull);
-    const slDist = Math.abs(p.entry - p.sl0), r = slDist ? (px - p.entry) * d / slDist : 0;
-    const hitSL = (px - p.sl) * d <= 0;
-    const against = d === 1 ? 'DOWN' : 'UP';
-    const why = [];
-    if (my != null && my0 != null && my0 - my >= S.drop) why.push(`自分側が建値時より${my0 - my}→${my}%に悪化`);
-    for (const tf of ['5M', '15M']) {
-      const now = last.dir && String(last.dir[tf]).toUpperCase(), was = String(p.snap.dir[tf]).toUpperCase();
-      if (now === against && was !== against) why.push(`${tf}の方向が逆に転換`);
-    }
-    const gapNow = d === 1 ? (+last.shortPts || 0) - (+last.longPts || 0) : (+last.longPts || 0) - (+last.shortPts || 0);
-    const gapWas = d === 1 ? p.snap.shortPts - p.snap.longPts : p.snap.longPts - p.snap.shortPts;
-    if (gapNow - gapWas >= S.ptsGap) why.push('逆方向のポイントが増加');
-    const mins = (Date.now() - p.t) / 60000;
-    if (mins >= S.timeMin && r < 0.3) why.push(`${Math.floor(mins)}分たっても伸びない`);
-    let st = why.length >= 2 ? 'collapse' : why.length === 1 ? 'weak' : 'keep';
-    if (hitSL) { st = 'collapse'; why.unshift('損切りライン到達'); }
-    return { bull, my, my0, r, why, st, hitSL, counter: my0 != null && my0 < 40 };
-  }
-
-  // ---- UI ----
-  const CSS = `
-  .hj{background:#111c2e;border:1px solid #1f2d47;border-radius:28px;padding:22px;margin:16px 0;color:#e8edf7}
-  .hj h3{margin:0 0 14px;font-size:15px;font-weight:600;color:#9fb0cc}
-  .hj .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-  .hj label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:#8ea0bf}
-  .hj input,.hj select{background:#0a1220;border:1px solid #243553;border-radius:12px;color:#fff;padding:10px;font-size:16px;width:100%;box-sizing:border-box}
-  .hj .row{display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px solid #1f2d47;font-size:15px}
-  .hj .box{border-radius:16px;padding:14px;margin-top:12px;font-size:15px;line-height:1.6}
-  .hj .ok{background:#0f2a20;border:1px solid #1f8f5f}
-  .hj .warn{background:#2c2410;border:1px solid #c99a2e}
-  .hj .bad{background:#2c1219;border:1px solid #d64a62}
-  .hj .big{font-size:28px;font-weight:700}
-  .hj .bar{display:flex;height:14px;border-radius:7px;overflow:hidden;margin:10px 0}
-  .hj .bar i{display:block}
-  .hj .btns{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
-  .hj button{flex:1;min-width:120px;border:1px solid #243553;background:#0a1220;color:#fff;border-radius:14px;padding:13px;font-size:15px;font-weight:600}
-  .hj ul{margin:6px 0 0;padding-left:20px}
-  `;
-  function mount(el) {
-    const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
-    const root = document.createElement('section'); root.className = 'hj';
-    root.innerHTML = `<h3>根拠チェック（ブル / ベア・維持 / 弱化 / 崩壊）</h3>
-      <div id="hj-bar"></div>
-      <div id="hj-form">
-        <div class="grid">
-          <label>方向<select id="hj-side"><option>LONG</option><option>SHORT</option></select></label>
-          <label>建値<input id="hj-entry" type="number" inputmode="decimal" step="0.01"></label>
-          <label>ロット<input id="hj-lot" type="number" inputmode="decimal" step="0.01"></label>
-          <label>損切り価格（必須）<input id="hj-sl" type="number" inputmode="decimal" step="0.01"></label>
-        </div>
-        <div class="btns"><button id="hj-now">建値に現在値を入れる</button><button id="hj-rec">ポジションを記録</button></div>
-        <p style="font-size:12px;color:#8ea0bf;margin:8px 0 0">記録した時点のブル/ベアと判定内容を保存し、以降はそれとの比較で判定します。</p>
-      </div>
-      <div id="hj-dyn"></div>`;
-    el.appendChild(root);
-    dyn = root.querySelector('#hj-dyn'); form = root.querySelector('#hj-form');
-    root.querySelector('#hj-now').onclick = () => { if (last.price != null) root.querySelector('#hj-entry').value = last.price; };
-    root.querySelector('#hj-rec').onclick = () => {
-      const v = id => parseFloat(root.querySelector(id).value);
-      const side = root.querySelector('#hj-side').value, entry = v('#hj-entry'), lot = v('#hj-lot'), sl = v('#hj-sl');
-      if (!entry || !sl) return alert('建値と損切り価格を入力してください。損切りなしでは記録できません。');
-      if ((side === 'LONG' && sl >= entry) || (side === 'SHORT' && sl <= entry)) return alert('損切りは建値の不利な側に置いてください。');
-      S.pos = { side, entry, lot: lot || 0, sl, sl0: sl, t: Date.now(), snap: snap(last) };
-      save(); render();
-    };
-    dyn.addEventListener('click', onClick);
-    render();
-  }
-  function update(d) { last = Object.assign(last, d); if (dyn) render(); }
-
-  function onClick(e) {
-    const a = e.target.dataset.act; if (!a || !S.pos) return;
-    const p = S.pos, d = p.side === 'LONG' ? 1 : -1;
-    if (a === 'be') { if ((p.entry - p.sl) * d > 0) p.sl = p.entry; }
-    if (a === 'sl') {
-      const v = parseFloat(prompt('新しい損切り価格（有利な方向にだけ動かせます）', p.sl));
-      if (!v) return;
-      if ((v - p.sl) * d < 0) return alert('損切りを不利な方向には動かせません。');
-      p.sl = v;
-    }
-    if (a === 'close') {
-      const r = Math.abs(p.entry - p.sl0) ? (last.price - p.entry) * d / Math.abs(p.entry - p.sl0) : 0;
-      S.history.unshift({ day: today(), side: p.side, r: Math.round(r * 100) / 100 });
-      S.history = S.history.slice(0, 100); S.pos = null;
-    }
-    if (a === 'add') {
-      S.adds[today()] = (S.adds[today()] || 0) + 1;
-      const j = judge();
-      alert(j.st === 'keep' && j.r > 0
-        ? '追加はルール外です。決めたロットだけで完結させてください。'
-        : 'それはナンピンです。根拠が弱っている/含み損の状態での追加は禁止です。損切りに任せてください。');
-    }
-    save(); render();
-  }
-
-  function render() {
-    if (!dyn) return;
-    form.style.display = S.pos ? 'none' : 'block';
-    const bar = document.getElementById('hj-bar');
-    const b = score(last);
-    bar.innerHTML = b == null ? '<div class="box warn">データ待ち</div>' :
-      `<div class="row" style="border:0"><b style="color:#4ade98">ブル ${b}%</b><b style="color:#ff7b8f">ベア ${100 - b}%</b></div>
-       <div class="bar"><i style="width:${b}%;background:#1f8f5f"></i><i style="width:${100 - b}%;background:#d64a62"></i></div>`;
-    const age = last.receivedAt ? (Date.now() - new Date(last.receivedAt).getTime()) / 60000 : null;
-    if (age != null && age > 3) bar.innerHTML = '<div class="box bad">データが' + Math.floor(age) + '分前のままです。TradingViewのアラートが止まっている可能性があります。この間の表示は信頼しないでください。</div>' + bar.innerHTML;
-    if (!S.pos) { dyn.innerHTML = ''; return; }
-    const p = S.pos, j = judge();
-    const T = { keep: ['ok', '維持', j.r >= 1 ? '根拠は生きています。+1R超えなので損切りを建値に上げられます。' : '根拠は生きています。ルール通り保持。'],
-                weak: ['warn', '弱化', j.r > 0 ? '根拠が弱っています。利益があるうちに利確を検討。' : '根拠が弱っています。建値付近で逃げるか、ロットを減らす。'],
-                collapse: ['bad', '崩壊', j.hitSL ? '損切りライン到達。今すぐ決済。' : '根拠が崩れました。損切りに届く前に撤退。'] }[j.st];
-    dyn.innerHTML = `<div class="box ${T[0]}"><span class="big">${T[1]}</span>　${p.side}　${j.r >= 0 ? '+' : ''}${f(j.r)}R<br>${T[2]}
-        ${j.why.length ? '<ul>' + j.why.map(x => `<li>${x}</li>`).join('') + '</ul>' : ''}</div>
-      ${j.counter ? '<div class="box warn">この入りは建値時点で自分側が40%未満の「逆張り」です。</div>' : ''}
-      <div class="row"><span>建値 / 現在値</span><b>${f(p.entry)} / ${f(last.price)}</b></div>
-      <div class="row"><span>自分側（建値時 → 今）</span><b>${j.my0 == null ? '—' : j.my0 + '%'} → ${j.my == null ? '—' : j.my + '%'}</b></div>
-      <div class="row"><span>損切り${p.sl !== p.sl0 ? '（移動済）' : ''}</span><b>${f(p.sl)}</b></div>
-      <div class="row"><span>本日のナンピン衝動</span><b>${S.adds[today()] || 0}回</b></div>
-      <div class="btns"><button data-act="close">決済を記録</button>
-        <button data-act="be">損切りを建値へ</button>
-        <button data-act="sl">損切りを有利側へ</button>
-        <button data-act="add">追加したい…</button></div>`;
-  }
-
-  window.HoldJudge = { mount, update };
-})();
-
-</script>
-<script>
 const API="https://xauusd-judge-webhook.stmm-casting92.workers.dev/";
+const NEWS_API="https://xauusd-news.stmm-casting92.workers.dev/";
+
 const $=id=>document.getElementById(id);
-const val=v=>(v===undefined||v===null||v==="")?"--":v;
-function dir(id,v){
-  const e=$(id), s=String(v||"").toUpperCase();
-  e.textContent=s||"--";
-  e.className=s==="UP"?"up":s==="DOWN"?"down":"flat";
-}
-function fmt(v){
-  const n=Number(v); return Number.isFinite(n)?n.toFixed(2):val(v);
+const TF=["1d","4h","1h","30m","15m","5m","1m"];
+const P=[1,2,3,4,5,6,7,8,9];
+const TRADE_P=[1,2,3,4,5,6,9];
+
+let latest=null;
+let busy=false;
+
+const missing=v=>v===null||v===undefined||
+ String(v).trim()===""||
+ ["NA","NAN","NULL","--"].includes(String(v).toUpperCase());
+
+const val=v=>missing(v)?"--":String(v);
+
+function num(v){
+ if(missing(v))return null;
+ const n=Number(v);
+ return Number.isFinite(n)?n:null;
 }
 
-const timingState={reject:false,range:false,break:false,hold:false,retest:false};
-function isYes(v){return String(v||"").toUpperCase()==="YES"}
-function syncAutoStates(d){
-  let calcLong=0,calcShort=0;
-  for(let i=1;i<=9;i++){
-    const s=String(d["p"+i]||"NO").toUpperCase(),e=$("p"+i+"v");
-    if(s==="LONG"){calcLong++;e.textContent="LONG";e.className="long";}
-    else if(s==="SHORT"){calcShort++;e.textContent="SHORT";e.className="short";}
-    else{e.textContent="—";e.className="flat";}
-  }
-  const lp=Number(d.long_points),sp=Number(d.short_points);
-  $("longPoints").textContent=Number.isFinite(lp)?lp:calcLong;
-  $("shortPoints").textContent=Number.isFinite(sp)?sp:calcShort;
-  ["reject","range","break","hold","retest"].forEach(k=>{
-    timingState[k]=isYes(d[k]);
-    const el=document.querySelector(`.timing button[data-timing="${k}"]`);
-    if(el){el.classList.toggle("auto",timingState[k]);const v=el.querySelector("b");
-      if(v){const dd=String(d[k+"_dir"]||"").toUpperCase(),on=timingState[k];
-        v.textContent=on?("YES"+(dd==="BULL"?" BULL":dd==="BEAR"?" BEAR":"")):"NO";
-        v.className=on&&dd==="BULL"?"long":on&&dd==="BEAR"?"short":"";}}
+function fmt(v,d=2){
+ const n=num(v);
+ return n===null?"--":n.toFixed(d);
+}
+
+function signed(v,d=2){
+ const n=num(v);
+ return n===null?"--":(n>0?"+":"")+n.toFixed(d);
+}
+
+function esc(v){
+ return val(v).replace(/[&<>"']/g,c=>({
+  "&":"&amp;","<":"&lt;",">":"&gt;",
+  '"':"&quot;","'":"&#39;"
+ })[c]);
+}
+
+function color(v){
+ const s=String(v||"").toUpperCase();
+ if(/^(BUY|LONG|UP|BULL)( |$)/.test(s))return "green";
+ if(/^(SELL|SHORT|DOWN|BEAR)( |$)/.test(s))return "red";
+ if(/WAIT|SETUP|WATCH|MIXED|APPROACH/.test(s))return "yellow";
+ return "muted";
+}
+
+function profitColor(v){
+ const n=num(v);
+ return n===null?"muted":n>0?"green":n<0?"red":"muted";
+}
+
+function cell(label,value,cls=""){
+ return `<div class="cell"><label>${esc(label)}</label>
+ <strong class="${cls}">${esc(value)}</strong></div>`;
+}
+
+function row(label,value,cls=""){
+ return `<div class="row"><span>${esc(label)}</span>
+ <b class="${cls}">${esc(value)}</b></div>`;
+}
+
+function rows(id,items){
+ $(id).innerHTML=items.map(x=>row(...x)).join("");
+}
+
+function cells(id,items){
+ $(id).innerHTML=items.map(x=>cell(...x)).join("");
+}
+
+function table(id,heads,data){
+ $(id).innerHTML="<table><thead><tr>"+
+ heads.map(x=>`<th>${esc(x)}</th>`).join("")+
+ "</tr></thead><tbody>"+
+ data.map(r=>"<tr>"+r.map(x=>{
+  const a=Array.isArray(x)?x:[x,""];
+  return `<td class="${a[1]}">${esc(a[0])}</td>`;
+ }).join("")+"</tr>").join("")+
+ "</tbody></table>";
+}
+
+function dateText(v){
+ if(missing(v))return "--";
+ const n=Number(v);
+ const d=new Date(Number.isFinite(n)?n:v);
+ return Number.isFinite(d.getTime())?
+ d.toLocaleString("ja-JP",{timeZone:"Asia/Tokyo"}):"--";
+}
+
+function stale(d){
+ const t=Date.parse(d?.received_at||"");
+ return !Number.isFinite(t)||
+ Date.now()-t>180000||t-Date.now()>60000;
+}
+
+function setStatus(text,cls){
+ $("connection").textContent=text;
+ $("connection").className="badge "+cls;
+}
+
+function markStopped(message){
+ setStatus(message,"red");
+ $("judge").textContent="STALE";
+ $("judge").className="judge yellow";
+ $("reason").textContent="現在の売買判定として使用できません";
+}
+
+function winRate(w,n){
+ const a=num(w),b=num(n);
+ return a===null||b===null||b<=0?
+ "--":(a/b*100).toFixed(1)+"%";
+}
+
+document.querySelectorAll("nav button").forEach(b=>{
+ b.onclick=()=>{
+  document.querySelectorAll("main section").forEach(s=>{
+   s.hidden=s.id!==b.dataset.tab;
   });
-}
-function zoneInfo(d){
- const p=Number(d.price),hi=Number(d.zone_high_1h),lo=Number(d.zone_low_1h);
- if(!Number.isFinite(p)||!Number.isFinite(hi)||!Number.isFinite(lo)||hi<=lo)return {state:"--",action:"ゾーンデータ待ち"};
- const m=Math.max((hi-lo)*.08,2),nearLow=Math.abs(p-lo)<=m,nearHigh=Math.abs(p-hi)<=m,inside=p>=lo&&p<=hi;
- if(nearLow)return {state:"LOW付近",action:"追い売りを抑制。下抜け→維持→リテストを確認。",nearLow,inside};
- if(nearHigh)return {state:"HIGH付近",action:"追い買いを抑制。上抜け→維持→リテストを確認。",nearHigh,inside};
- if(inside)return {state:"ZONE内",action:"ゾーン内部。端または明確なブレイクを待つ。",inside};
- return p<lo?{state:"LOW下",action:"下抜け。維持・リテストを確認。"}:{state:"HIGH上",action:"上抜け。維持・リテストを確認。"};
-}
-function renderFinal(d){
- const z=zoneInfo(d),dirs=[d["4h"],d["1h"],d["15m"],d["5m"]].map(v=>String(v||"").toUpperCase());
- const down=dirs.every(v=>v==="DOWN"),up=dirs.every(v=>v==="UP"),p=Number(d.price),hi=Number(d.zone_high_1h),lo=Number(d.zone_low_1h);
- const confirm=timingState.break&&timingState.hold&&timingState.retest;
- const lp=Number(d.long_points),sp=Number(d.short_points);
- const n=(Number.isFinite(lp)?lp:0)+(Number.isFinite(sp)?sp:0);
- $("zoneState").textContent=z.state;$("zoneAction").textContent=z.action;
- let j="WAIT",r="条件未完成。1分足の確定を待つ。";
- if(down){
-   if(z.nearLow||z.inside)r=`下降整列だが${z.state}。追い売りを抑制。${fmt(lo)}割れ→維持→リテスト待ち。`;
-   else if(Number.isFinite(lo)&&p<lo&&confirm){j="SHORT";r=`4時間足〜5分足DOWN。Zone Low下抜け＋維持＋リテスト確認。Point ${n}個。`}
-   else if(Number.isFinite(lo)&&p<lo)r=`Zone Low ${fmt(lo)}下抜け。終値ブレイク・次足維持・リテスト成功の確認待ち。`;
- }
- if(up){
-   if(z.nearHigh||z.inside)r=`上昇整列だが${z.state}。追い買いを抑制。${fmt(hi)}上抜け→維持→リテスト待ち。`;
-   else if(Number.isFinite(hi)&&p>hi&&confirm){j="LONG";r=`4時間足〜5分足UP。Zone High上抜け＋維持＋リテスト確認。Point ${n}個。`}
-   else if(Number.isFinite(hi)&&p>hi)r=`Zone High ${fmt(hi)}上抜け。終値ブレイク・次足維持・リテスト成功の確認待ち。`;
- }
- $("finalJudge").textContent=j;$("finalJudge").className="final-judge "+(j==="LONG"?"long":j==="SHORT"?"short":"wait");$("finalReason").textContent=r;
-}
-
-// ★追加：HoldJudge にデータを渡す
-function feedHold(d){
-  if(!window.HoldJudge) return;
-  const TF={"1M":"1m","5M":"5m","15M":"15m","1H":"1h","4H":"4h"},ema={};
-  for(const [T,k] of Object.entries(TF)){
-    ema[T]={};
-    for(const p of [20,75,200,700]){
-      let v=parseFloat(d["ema_"+k+"_"+p]);
-      if(isNaN(v)&&T==="1M"&&p!==700) v=parseFloat(d["ema"+p]); // 旧データ互換
-      if(!isNaN(v)) ema[T][p]=v;
-    }
-  }
-  HoldJudge.update({
-    price:Number(d.price),
-    receivedAt:d.received_at,
-    longPts:Number(d.long_points)||0,
-    shortPts:Number(d.short_points)||0,
-    dir:{"4H":d["4h"],"1H":d["1h"],"15M":d["15m"],"5M":d["5m"]},
-    timing:{reject:d.reject_dir,break:d.break_dir,hold:d.hold_dir,retest:d.retest_dir},
-    ema
+  document.querySelectorAll("nav button").forEach(x=>{
+   x.classList.toggle("active",x===b);
   });
+  window.scrollTo(0,0);
+ };
+});
+
+function renderJudge(d){
+
+ $("version").textContent=val(d.version);
+ $("price").textContent=fmt(d.price,3);
+ $("judge").textContent=val(d.judge);
+ $("judge").className="judge "+color(d.judge);
+ $("reason").textContent=val(d.reason);
+ $("initial").textContent=val(d.initial_display);
+ $("received").textContent="受信 "+dateText(d.received_at);
+
+ cells("environment",[
+  ["環境",d.environment_bias,color(d.environment_bias)],
+  ["相場フェーズ",d.market_phase],
+  ["短期方向",d.short_bias,color(d.short_bias)],
+  ["MOMENTUM",d.momentum,color(d.momentum)],
+  ["EMA整列",d.ema_alignment,color(d.ema_alignment)],
+  ["監視方向",d.watch_direction,color(d.watch_direction)]
+ ]);
+
+ cells("points",P.map(i=>{
+  const v=i===9&&d.p9_mode==="OFF"?"OFF":d["p"+i];
+  return ["P"+i+(i===7||i===8?" / CONTEXT":""),v,color(v)];
+ }));
+
+ rows("setup",[
+  ["状態",d.setup_state,color(d.setup_state)],
+  ["方向",d.setup_direction,color(d.setup_direction)],
+  ["パターン",d.setup_pattern],
+  ["経過本数",d.setup_age],
+  ["基準価格",fmt(d.setup_anchor,3)],
+  ["トリガー",fmt(d.setup_trigger,3)],
+  ["P3モード",d.p3_mode],
+  ["P9モード",d.p9_mode]
+ ]);
+
+ rows("position",[
+  ["POSITION",d.position,color(d.position)],
+  ["状態",d.position_state,color(d.position_state)],
+  ["根拠",d.position_reason],
+  ["パターン",d.position_pattern],
+  ["ENTRY",fmt(d.entry_price,3)],
+  ["ENTRY TIME",dateText(d.entry_time)],
+  ["TP",fmt(d.position_tp,3),"green"],
+  ["SL",fmt(d.position_sl,3),"red"],
+  ["ENTRY RR",fmt(d.entry_rr)],
+  ["現在値幅",signed(d.position_move),profitColor(d.position_move)],
+  ["経過本数",d.position_age]
+ ]);
+
+ cells("rr",[
+  ["BUY RR",fmt(d.rr_long,3),
+   num(d.rr_long)===null?"muted":num(d.rr_long)>=2?"green":"red"],
+  ["SELL RR",fmt(d.rr_short,3),
+   num(d.rr_short)===null?"muted":num(d.rr_short)>=2?"green":"red"]
+ ]);
+
+ rows("targets",[
+  ["判定TP",fmt(d.tp,3)],
+  ["判定SL",fmt(d.sl,3)],
+  ...[1,2,3].flatMap(i=>[
+   ["BUY TP"+i,fmt(d["tp"+i+"_long"],3),"green"],
+   ["SELL TP"+i,fmt(d["tp"+i+"_short"],3),"red"]
+  ])
+ ]);
+
+ cells("timing",[
+  ["拒否反応","reject"],
+  ["揉み合い","range"],
+  ["ブレイク","break"],
+  ["維持","hold"],
+  ["リテスト","retest"]
+ ].map(([label,k])=>[
+  label,
+  val(d[k])+(d[k]==="YES"&&!missing(d[k+"_dir"])?
+  " "+d[k+"_dir"]:""),
+  d[k]==="YES"?"green":"muted"
+ ]));
+
+ rows("initialMove",[
+  ["状態",d.initial_state],
+  ["方向",d.initial_direction,color(d.initial_direction)],
+  ["経過本数",d.initial_age],
+  ["レンジ上限",fmt(d.range_high,3)],
+  ["レンジ下限",fmt(d.range_low,3)],
+  ["ATR14",fmt(d.atr14,3)],
+  ["急反転",d.reversal_state],
+  ["直近値幅",fmt(d.recent_move,3)]
+ ]);
+
+ rows("lastExit",[
+  ["EXIT EVENT",d.exit_event],
+  ["TP EVENT",d.tp_event],
+  ["SL EVENT",d.sl_event],
+  ["最終決済",d.last_exit_type],
+  ["決済価格",fmt(d.last_exit_price,3)],
+  ["決済値幅",signed(d.last_trade_move,3),profitColor(d.last_trade_move)],
+  ["COOLDOWN",d.cooldown]
+ ]);
 }
 
-// v1.6 初動分析：Workerから受信した値をそのまま独立表示
-function renderInitial(d){
-  const state=String(d.initial_state||"NONE").trim().toUpperCase();
-  const direction=String(d.initial_direction||"NONE").trim().toUpperCase();
-  const rawScore=d.initial_score;
-  const score=rawScore!==""&&rawScore!=null&&Number.isFinite(Number(rawScore))?Math.max(0,Math.min(100,Number(rawScore))):null;
-  const rawAge=d.initial_age;
-  const age=rawAge!==""&&rawAge!=null&&Number.isFinite(Number(rawAge))?Math.max(0,Number(rawAge)):null;
-  const hi=d.range_high!==""&&d.range_high!=null?Number(d.range_high):NaN;
-  const lo=d.range_low!==""&&d.range_low!=null?Number(d.range_low):NaN;
-  const received=d.received_at?Date.parse(d.received_at):NaN;
-  const stale=!Number.isFinite(received)||Date.now()-received>180000||received-Date.now()>60000;
-  const stateMap={
-    "NONE":"待機中","PRE-WATCH":"揉み合い警戒",
-    "INITIAL UP":"上方向の初動","INITIAL DOWN":"下方向の初動",
-    "CONTINUE UP":"上昇継続を支持","CONTINUE DOWN":"下落継続を支持",
-    "WATCH UP":"上方向を監視","WATCH DOWN":"下方向を監視",
-    "FADE":"初動失速警戒","REVERSE":"逆方向突破警戒"
-  };
-  const up=direction==="UP",down=direction==="DOWN";
-  const tag=$("imState");
-  tag.textContent=stale?"データ停止":(stateMap[state]||state);
-  tag.className="im-tag "+(stale||state==="FADE"||state==="REVERSE"||state==="PRE-WATCH"?"warn":up?"up":down?"down":"");
-  $("imDirection").textContent=up?"UP ↑":down?"DOWN ↓":"NONE";
-  $("imDirection").className="im-value "+(up?"up":down?"down":"flat");
-  $("imScore").textContent=score===null?"-- / 100":score.toFixed(0)+" / 100";
-  $("imAge").textContent=age===null?"-- / 5":age.toFixed(0)+" / 5";
-  $("imRange").textContent=Number.isFinite(hi)&&Number.isFinite(lo)&&hi>lo?lo.toFixed(2)+" 〜 "+hi.toFixed(2):"未検知";
-  const bar=$("imBar");bar.style.width=(score??0)+"%";
-  bar.style.background=up?"#24c77a":down?"#ff7d8b":"#9fb0c9";
-  let note="初動を監視中。条件が成立すると方向とスコアを表示します。";
-  if(state==="PRE-WATCH")note="値幅収縮を検知。上抜け・下抜けの方向はまだ確定していません。";
-  if(state.startsWith("INITIAL"))note="レンジ突破の初動を検知。次の1〜5本で維持・失速を追跡します。";
-  if(state.startsWith("CONTINUE"))note="初動方向への継続を支持する条件が成立。ただし短期的な反転に注意。";
-  if(state.startsWith("WATCH"))note="初動方向を監視中。継続を支持する条件はまだ十分ではありません。";
-  if(state==="FADE")note="突破水準へ戻ったため初動失速を警戒。";
-  if(state==="REVERSE")note="レンジ反対側への突破を検知。初動方向の見直しが必要です。";
-  const higher=[d["4h"],d["1h"]].map(v=>String(v||"").toUpperCase());
-  if((up&&higher.every(v=>v==="DOWN"))||(down&&higher.every(v=>v==="UP"))){
-    note+=" 4H・1Hとは逆方向の初動です。";
-  }
-  if(stale)note="受信データが3分以上更新されていないため、現在の判定として使用しないでください。";
-  $("imNote").textContent=note;
-  $("imFresh").textContent=(stale?"⚠ データ更新停止 ｜ ":"")+"スコアは条件一致度であり、勝率・方向確率ではありません。";
+function renderTech(d){
+
+ table("dow",["TF","方向","構造","EVENT","転換"],TF.map(t=>[
+  t.toUpperCase(),
+  [d[t],color(d[t])],
+  d["structure_"+t],
+  d["event_"+t],
+  [d["transition_"+t],color(d["transition_"+t])]
+ ]));
+
+ table("ema",["TF","20","75","200","700"],TF.map(t=>[
+  t.toUpperCase(),
+  ...[20,75,200,700].map(p=>fmt(d["ema_"+t+"_"+p]))
+ ]));
+
+ rows("zone",[
+  ["SUPPORT",fmt(d.support,3),"green"],
+  ["RESISTANCE",fmt(d.resistance,3),"red"],
+  ["1H HIGH",fmt(d.zone_high_1h,3)],
+  ["1H LOW",fmt(d.zone_low_1h,3)],
+  ["ZONE STATE",d.zone_state],
+  ["BREAK LEVEL",fmt(d.zone_break_level,3)],
+  ["CLUSTER LOW",fmt(d.cluster_low,3)],
+  ["CLUSTER HIGH",fmt(d.cluster_high,3)],
+  ["CLUSTER TF",d.cluster_tf],
+  ["CLUSTER ROLE",d.cluster_role],
+  ["重複数",d.cluster_strength],
+  ["現在値との距離",fmt(d.cluster_distance,3)]
+ ]);
+
+ $("levels").innerHTML=TF.map(t=>{
+  const values=String(d["levels_"+t]||"")
+   .split(",").map(num).filter(x=>x!==null);
+  if(!values.length)return "";
+  const px=num(d.price);
+  const sorted=[...values].sort((a,b)=>b-a);
+  return `<details open><summary>${t.toUpperCase()}</summary>`+
+   sorted.map(n=>row(
+    px===null?"LEVEL":n>px?"RESISTANCE":n<px?"SUPPORT":"CURRENT",
+    n.toFixed(3),
+    px===null?"muted":n>px?"red":n<px?"green":"muted"
+   )).join("")+"</details>";
+ }).join("")||"水平線データなし";
+
+ rows("emaState",[
+  ["EMA20",d.ema20_state],
+  ["EMA75",d.ema75_state],
+  ["EMA200",d.ema200_state],
+  ["EMA200接近",d.near_ema200],
+  ["ZONE重複",d.zone_ema_overlap],
+  ["V字反転",d.v_reversal],
+  ["反転履歴",d.v_history]
+ ]);
 }
 
+function renderStats(d){
 
-/* Read-only scenario generator. Never modifies FINAL JUDGE. */
-function renderScenarios(d){
-  const num=k=>{const v=d[k];return v===null||v===undefined||v===""?NaN:Number(v)};
-  const price=num("price"), sh=num("range_high"), sl=num("range_low"), dh=num("zone_high_1h"), dl=num("zone_low_1h");
-  const received=Date.parse(d.received_at||"");
-  const stale=!Number.isFinite(received)||Date.now()-received>180000||received-Date.now()>60000;
-  const valid=(lo,hi)=>Number.isFinite(lo)&&Number.isFinite(hi)&&hi>lo;
-  const show=(id,lo,hi)=>document.getElementById(id).textContent=valid(lo,hi)?lo.toFixed(2)+" 〜 "+hi.toFixed(2):"データ不足";
-  show("rangeShort",sl,sh);show("rangeDay",dl,dh);
-  document.getElementById("rangeShortBasis").textContent=valid(sl,sh)?"初動検知レンジ（1〜15分の監視基準）":"初動レンジが未検知";
-  document.getElementById("rangeDayBasis").textContent=valid(dl,dh)?"1Hゾーン（当日の参考水準・予測値ではない）":"1Hゾーンが未取得";
-  const bias=document.getElementById("strategyBias"),body=document.getElementById("strategyBody");
-  if(stale||!Number.isFinite(price)){bias.textContent="停止 / WAIT";body.textContent="価格データが古いか取得できません。新規エントリー判断には使用しないでください。";return;}
-  const tf=[d["4h"],d["1h"],d["15m"],d["5m"]].map(x=>String(x||"").toUpperCase());
-  const ups=tf.filter(x=>x==="UP").length,downs=tf.filter(x=>x==="DOWN").length;
-  const direction=ups>=3?"上方向優勢":downs>=3?"下方向優勢":"方向不一致 / WAIT";
-  bias.textContent=direction;
-  const lines=[];
-  if(valid(sl,sh)){
-    if(price>sh) lines.push("短期：上限 "+sh.toFixed(2)+" を上抜け。終値維持・リテスト成功を確認するまで追いかけ買いを控える。");
-    else if(price<sl) lines.push("短期：下限 "+sl.toFixed(2)+" を下抜け。終値維持・リテスト成功を確認するまで追いかけ売りを控える。");
-    else lines.push("短期："+sl.toFixed(2)+"〜"+sh.toFixed(2)+" の内側。ブレイク確定までは見送りを優先。");
-  }else lines.push("短期：初動レンジ未取得のため価格条件を提示できません。");
-  if(valid(dl,dh)){
-    if(price>dh) lines.push("当日参考：1H上限 "+dh.toFixed(2)+" の上側。上限への押し戻しと維持を確認。");
-    else if(price<dl) lines.push("当日参考：1H下限 "+dl.toFixed(2)+" の下側。下限への戻りと反落を確認。");
-    else lines.push("当日参考：1Hゾーン "+dl.toFixed(2)+"〜"+dh.toFixed(2)+" の内側。上限・下限への接近に警戒。");
-  }else lines.push("当日参考：1Hゾーン未取得。日中の高値・安値予測はできません。");
-  lines.push("戦略："+(ups>=3?"上位足が上方向優勢。押し目候補を確認し、5分・1分足の反発を待つ。":downs>=3?"上位足が下方向優勢。戻り候補を確認し、5分・1分足の反落を待つ。":"時間足が一致しないため新規エントリーは慎重に。"));
-  lines.push("無効化条件：根拠にしたレンジや1Hゾーンの反対側へ戻り、維持に失敗した場合はシナリオを再評価。損切り価格はエントリー前に別途設定。");
-  body.textContent=lines.join("\n\n");
+ cells("performance",[
+  ["取引回数",d.trade_count],
+  ["勝率",missing(d.win_rate)?"--":fmt(d.win_rate)+"%"],
+  ["PF",fmt(d.profit_factor)],
+  ["純値幅",signed(d.total_move),profitColor(d.total_move)],
+  ["実績RR",fmt(d.real_rr)],
+  ["最大DD",fmt(d.max_drawdown),"red"],
+  ["平均利益",fmt(d.average_win),"green"],
+  ["平均損失",fmt(d.average_loss),"red"],
+  ["最大連敗",d.max_loss_streak],
+  ["勝数",d.win_count],
+  ["負数",d.loss_count],
+  ["期待値",fmt(d.expectancy)],
+  ["最大連敗損失",fmt(d.max_streak_loss)],
+  ["総コスト",fmt(d.total_cost)],
+  ["往復コスト",fmt(d.round_trip_cost)]
+ ]);
+
+ table("patternStats",
+ ["P","回数","勝数","勝率","純値幅","連敗"],
+ TRADE_P.map(i=>[
+  "P"+i,
+  d[`p${i}_trades`],
+  d[`p${i}_wins`],
+  winRate(d[`p${i}_wins`],d[`p${i}_trades`]),
+  [signed(d[`p${i}_net`],3),profitColor(d[`p${i}_net`])],
+  d[`p${i}_max_losses`]
+ ]));
+
+ const max=Math.max(1,...TRADE_P.map(i=>
+  Math.abs(num(d[`p${i}_net`])??0)));
+
+ $("patternBars").innerHTML=TRADE_P.map(i=>{
+  const n=num(d[`p${i}_net`]);
+  return row("P"+i,signed(n,3),profitColor(n))+
+  `<div class="track"><div class="fill"
+  style="width:${Math.abs(n??0)/max*100}%;
+  background:${n<0?"#ff7d8b":"#72e6ad"}"></div></div>`;
+ }).join("");
+
+ function statGroup(id,groups){
+  table(id,["区分","回数","勝率","純値幅"],
+   groups.map(([label,k])=>[
+    label,d[k+"_n"],
+    winRate(d[k+"_wins"],d[k+"_n"]),
+    [signed(d[k+"_net"]),profitColor(d[k+"_net"])]
+   ]));
+ }
+
+ statGroup("directionStats",[
+  ["LONG","long"],["SHORT","short"]
+ ]);
+
+ statGroup("sessionStats",[
+  ["07-15時","jst_07_15"],
+  ["15-21時","jst_15_21"],
+  ["21-07時","jst_21_07"]
+ ]);
+
+ $("patternDetails").innerHTML=[
+  ["P2 初動","p2_initial"],
+  ["P2 リテスト","p2_retest"]
+ ].map(([label,k])=>
+  row(label,val(d[k+"_n"])+"回 / "+
+   val(d[k+"_wins"])+"勝 / "+signed(d[k+"_net"]))
+ ).join("")+
+ Object.keys(d).filter(k=>
+  /^p3_(standard|original|recovery|filter|mode)/.test(k)
+ ).map(k=>row(k,d[k])).join("");
+}
+
+function renderDiag(d){
+
+ const keys=[
+  ["RAW","raw"],
+  ["ELIGIBLE","eligible"],
+  ["SELECTED","selected"],
+  ["TRIGGER","trigger"],
+  ["RR不足","rr_reject"],
+  ["ENTRY","entries"],
+  ["INVALID","invalid"],
+  ["WAIT","wait"],
+  ["BUSY","busy"],
+  ["TP未取得","target_missing"],
+  ["方向不一致","direction_reject"]
+ ];
+
+ $("diagnostics").innerHTML=TRADE_P.map(i=>
+  `<details ${i===1||i===3||i===6?"open":""}>
+  <summary>P${i} 診断</summary>`+
+  keys.map(([label,k])=>row(label,d[`p${i}_${k}`])).join("")+
+  "</details>"
+ ).join("");
+
+ const rrKeys=[
+  ["SL過大","wide_sl"],
+  ["TP不足","short_tp"],
+  ["遅いENTRY","late_entry"],
+  ["ゾーン阻害","blocked_zone"],
+  ["コスト不足","cost_reject"],
+  ["追い掛け除外","chase_reject"]
+ ];
+
+ $("rrDiag").innerHTML=TRADE_P.map(i=>
+  `<details><summary>P${i} RR詳細</summary>`+
+  rrKeys.map(([label,k])=>row(label,d[`p${i}_${k}`])).join("")+
+  "</details>"
+ ).join("");
+
+ rows("protection",[
+  ["利益保護",d.profit_lock_enabled],
+  ["ポジション適用",d.profit_lock_position_enabled],
+  ["モード",d.profit_lock_mode],
+  ["保護段階",d.profit_lock_stage],
+  ["発動R",d.profit_lock_trigger_r],
+  ["確保R",d.profit_lock_keep_r],
+  ["初期SL",fmt(d.initial_sl,3)],
+  ["MFE",fmt(d.mfe,3),"green"],
+  ["MAE",fmt(d.mae,3),"red"],
+  ["保護決済回数",d.lock_exit_count],
+  ["保護決済純値幅",signed(d.lock_net),profitColor(d.lock_net)],
+  ["保護決済イベント",d.lock_exit_event]
+ ]);
+
+ $("extended").innerHTML=TRADE_P.map(i=>{
+  const prefix="p"+i+"_";
+  const ks=Object.keys(d).filter(k=>
+   k.startsWith(prefix)&&
+   /stage_|sl_losses|other_losses|exit_losses|mfe|mae|filter_|recovery|standard/.test(k)
+  );
+  if(!ks.length)return "";
+  return `<details><summary>P${i} 拡張診断</summary>`+
+   ks.map(k=>row(k.slice(prefix.length),d[k])).join("")+
+   "</details>";
+ }).join("")||"拡張診断データなし";
+
+ $("raw").textContent=JSON.stringify(d,null,2);
+}
+
+function render(d){
+ renderJudge(d);
+ renderTech(d);
+ renderStats(d);
+ renderDiag(d);
+ if(stale(d)){
+  markStopped("STALE");
+ }else{
+  setStatus("LIVE","green");
+ }
 }
 
 async function refresh(){
-  try {
-    const r=await fetch(API+"?t="+Date.now(),{cache:"no-store"});
-    if(!r.ok) throw new Error("HTTP "+r.status);
-    const j=await r.json(), d=j.latest||j; window.latestData=d;
-    $("price").textContent=fmt(d.price);
-    const judge=String(d.judge||"WAIT").toUpperCase();
-$("judge").textContent=judge;
-$("judge").className="judge "+(judge==="LONG BIAS"?"long":judge==="SHORT BIAS"?"short":"wait");
-$("reason").textContent=d.reason||"判定待ち";
-    dir("h4",d["4h"]); dir("h1",d["1h"]); dir("m15",d["15m"]); dir("m5",d["5m"]);
-    $("ema20").textContent=fmt(d.ema20); $("ema75").textContent=fmt(d.ema75); $("ema200").textContent=fmt(d.ema200);
-    $("near").textContent=val(d.near_ema200); dir("env",d.environment);
-    $("zh").textContent=val(d.zone_high_1h); $("zl").textContent=val(d.zone_low_1h);
-    $("received").textContent=d.received_at?new Date(d.received_at).toLocaleTimeString("ja-JP"): "--"; syncAutoStates(d); renderFinal(d); feedHold(d); renderInitial(d); renderScenarios(d);
-    $("updated").textContent="画面更新 "+new Date().toLocaleTimeString("ja-JP");
-    const age=d.received_at?(Date.now()-new Date(d.received_at).getTime())/60000:null;
-    if(age!==null&&age>3){$("live").textContent="データ停止中（"+Math.floor(age)+"分前）";$("dot").className="dot err";}
-    else{$("live").textContent="LIVE";$("dot").className="dot";}
-  } catch(e) {
-    $("live").textContent="CONNECTION ERROR"; $("dot").className="dot err";
-    $("updated").textContent=String(e);
-    $("imState").textContent="接続エラー"; $("imState").className="im-tag warn";
-    $("imNote").textContent="Workerに接続できません。初動判定は更新されていません。";
-  }
+ if(busy)return;
+ busy=true;
+ const controller=new AbortController();
+ const timer=setTimeout(()=>controller.abort(),8000);
+ try{
+  const r=await fetch(API+"?t="+Date.now(),{
+   cache:"no-store",signal:controller.signal
+  });
+  if(!r.ok)throw new Error("HTTP "+r.status);
+  const j=await r.json();
+  if(j.ok!==true||!j.latest||num(j.latest.price)===null)
+   throw new Error("No valid data");
+  latest=j.latest;
+  window.latestData=latest;
+  render(latest);
+ }catch(e){
+  markStopped("OFFLINE");
+  $("received").textContent="接続エラー / "+e.message;
+ }finally{
+  clearTimeout(timer);
+  busy=false;
+ }
 }
 
-// ★追加：HoldJudge を表示場所に配置
-if(window.HoldJudge) HoldJudge.mount($("hj-slot"));
-refresh(); setInterval(refresh,10000);
-if("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js");
-</script>
-<script>
-/* FRB official RSS news; independent of the trading signal logic. */
-(function(){
-  const NEWS_API="https://xauusd-news.stmm-casting92.workers.dev/";
-  const translations=[
-    [/^Minutes of the Federal Open Market Committee/i,"米連邦公開市場委員会（FOMC）議事要旨"],
-    [/^Federal Reserve Board releases results of/i,"FRBが結果を公表："],
-    [/^Federal Reserve Board announces/i,"FRBが発表："],
-    [/^Federal Reserve issues/i,"FRBが公表："],
-    [/^Waller, /i,"ウォラー理事："],
-    [/^Bowman, /i,"ボウマン理事："],
-    [/^Powell, /i,"パウエル議長："],
-    [/^Federal Open Market Committee announces/i,"FOMCが発表："]
-  ];
-  function japaneseHeadline(title){
-    for(const [re,ja] of translations){if(re.test(title)){
-      const rest=title.replace(re,"").trim();
-      return ja+(rest?"（詳細は英語原文を確認："+rest+"）":"");
-    }}
-    return "日本語定型訳なし（英語原文を参照）";
+async function refreshNews(){
+ try{
+  const r=await fetch(NEWS_API+"?t="+Date.now(),{
+   cache:"no-store"
+  });
+  const j=await r.json();
+  if(!r.ok||!Array.isArray(j.items))
+   throw new Error("News unavailable");
+
+  $("newsStatus").textContent=
+   (j.partial?"一部取得":"取得成功")+
+   " / "+dateText(j.updated_at);
+
+  const list=$("newsList");
+  list.replaceChildren();
+
+  for(const item of j.items.slice(0,10)){
+   const box=document.createElement("div");
+   box.className="news";
+
+   const a=document.createElement("a");
+   a.textContent=val(item.title);
+
+   if(/^https:\/\//i.test(String(item.link||""))){
+    a.href=item.link;
+    a.target="_blank";
+    a.rel="noopener noreferrer";
+   }
+
+   const meta=document.createElement("div");
+   meta.className="sub";
+   meta.textContent=
+    val(item.risk)+" / "+dateText(item.published);
+
+   box.append(a,meta);
+   list.append(box);
   }
 
-  const byId=id=>document.getElementById(id);
-  const level={HIGH:3,ELEVATED:2,NORMAL:1};
-  function dateLabel(v){
-    if(!v)return "日時不明";
-    const d=new Date(v);
-    return Number.isNaN(d.getTime())?"日時不明":d.toLocaleString("ja-JP",{month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit"});
-  }
-  function status(label,kind){const el=byId("newsStatus");el.textContent=label;el.className="news-pill "+(kind||"");}
-  function render(data){
-    const items=Array.isArray(data.items)?data.items:[];
-    byId("newsUpdated").textContent=dateLabel(data.updated_at);
-    const top=items.reduce((v,x)=>level[String(x.risk||"").toUpperCase()]>level[v]?String(x.risk).toUpperCase():v,"NORMAL");
-    byId("newsRisk").textContent=items.length?top:"--";
-    status(data.ok===false?"取得不完全":data.partial?"一部取得":"取得成功",data.ok===false?"high":data.partial?"elevated":"");
-    const list=byId("newsList");list.replaceChildren();
-    if(!items.length){const e=document.createElement("div");e.className="news-msg";e.textContent="表示できる記事がありません。";list.append(e);return;}
-    for(const item of items.slice(0,6)){
-      const box=document.createElement("div");box.className="news-item";
-      const a=document.createElement("a");a.textContent=String(item.title||"無題");
-      const link=String(item.link||"");
-      if(/^https:\/\//i.test(link)){a.href=link;a.target="_blank";a.rel="noopener noreferrer";}
-      const meta=document.createElement("div");meta.className="news-meta";
-      for(const part of [String(item.risk||"NORMAL"),String(item.category||item.topic||"FRB"),dateLabel(item.published)]){
-        const span=document.createElement("span");span.textContent=part;meta.append(span);
-      }
-      const ja=document.createElement("div");ja.className="news-ja";ja.textContent=japaneseHeadline(String(item.title||""));
-      box.append(ja,a,meta);list.append(box);
-    }
-  }
-  async function refreshNews(){
-    try{
-      const response=await fetch(NEWS_API+"?t="+Date.now(),{cache:"no-store"});
-      const data=await response.json();
-      if(!response.ok||!data||!Array.isArray(data.items))throw new Error(data?.error||"HTTP "+response.status);
-      render(data);
-    }catch(error){
-      status("接続エラー","high");
-      const el=byId("newsList");
-      if(!el.querySelector(".news-item"))el.textContent="ニュースを取得できません。通信状態とNews Workerを確認してください。";
-    }
-  }
-  refreshNews();setInterval(refreshNews,300000);
-})();
+  if(!j.items.length)list.textContent="記事なし";
+
+ }catch(e){
+  $("newsStatus").textContent="ニュース接続エラー / 更新停止";
+ }
+}
+
+refresh();
+refreshNews();
+
+setInterval(refresh,10000);
+setInterval(refreshNews,300000);
+
+document.addEventListener("visibilitychange",()=>{
+ if(!document.hidden){
+  if(latest&&stale(latest))markStopped("STALE");
+  refresh();
+ }
+});
+
+if("serviceWorker" in navigator){
+ navigator.serviceWorker.register("./sw.js")
+ .catch(console.error);
+}
 </script>
-</body></html>
+</body>
+</html>
