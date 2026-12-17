@@ -432,5 +432,1187 @@ setInterval(()=>{
 
 })();
 </script>
+<style>
+nav{grid-template-columns:repeat(7,1fr)}
+nav button{font-size:9px;padding:6px 1px}
+.sim-input{
+ width:100%;
+ background:#0b1424;
+ color:#f5f7fb;
+ border:1px solid #25344d;
+ border-radius:10px;
+ padding:12px;
+ font-size:16px
+}
+.sim-btn{
+ width:100%;
+ padding:13px;
+ margin-top:8px;
+ font-weight:800
+}
+.sim-buy{
+ background:#183b32;
+ color:#72e6ad
+}
+.sim-sell{
+ background:#422633;
+ color:#ff7d8b
+}
+.sim-switch{
+ display:flex;
+ justify-content:space-between;
+ align-items:center;
+ padding:12px 0;
+ border-bottom:1px solid #25344d
+}
+.sim-switch input{
+ width:22px;
+ height:22px;
+ accent-color:#72e6ad
+}
+</style>
+<script>
+(function(){
+
+'use strict';
+
+const SIM_KEY='xauusd.simulation.v32';
+const FUND_KEY='xauusd.analysis.v31';
+
+const MODES=[
+ 'MANUAL',
+ 'PLAN',
+ 'JUDGE',
+ 'HYBRID'
+];
+
+const MIN_RR=2;
+
+let simSide='LONG';
+let simError='';
+let simStorageError=false;
+
+function emptyState(){
+ return {
+  settings:{
+   lot:0.01,
+   contract:100,
+   cost:0,
+   enabled:{
+    PLAN:false,
+    JUDGE:false,
+    HYBRID:false
+   }
+  },
+  positions:{},
+  history:[],
+  seen:{},
+  planUsed:{},
+  sequence:0
+ };
+}
+
+let state=emptyState();
+
+try{
+ const saved=JSON.parse(
+  localStorage.getItem(SIM_KEY)||'null'
+ );
+ if(saved&&saved.settings&&
+    saved.positions&&
+    Array.isArray(saved.history)){
+  state=saved;
+  state.seen=state.seen||{};
+  state.planUsed=state.planUsed||{};
+ }
+}catch(e){
+ simStorageError=true;
+}
+
+function saveSim(){
+ try{
+  localStorage.setItem(
+   SIM_KEY,
+   JSON.stringify(state)
+  );
+  simStorageError=false;
+ }catch(e){
+  simStorageError=true;
+ }
+}
+
+document.title='XAUUSD JUDGE 3.2';
+
+document.querySelector('.header .sub')
+.innerHTML=
+ 'APP v3.2 / CORE <span id="version">'+
+ esc(latest?.version)+'</span>';
+
+tabs.push('SIM');
+
+const simSection=document.createElement('section');
+simSection.id='SIM';
+simSection.hidden=true;
+
+$('tabs').appendChild(simSection);
+
+const simNav=document.createElement('button');
+simNav.dataset.tab='SIM';
+simNav.innerHTML='<span>◇</span>SIM';
+
+document.querySelector('nav').appendChild(simNav);
+
+function openTab(name){
+ tabs.forEach(t=>$(t).hidden=t!==name);
+
+ document.querySelectorAll('nav button')
+ .forEach(b=>{
+  b.classList.toggle(
+   'active',
+   b.dataset.tab===name
+  );
+ });
+
+ window.scrollTo(0,0);
+}
+
+document.querySelectorAll('nav button')
+.forEach(b=>{
+ b.onclick=()=>openTab(b.dataset.tab);
+});
+
+function getPlan(){
+ try{
+  const a=JSON.parse(
+   localStorage.getItem(FUND_KEY)||'null'
+  );
+
+  const today=new Intl.DateTimeFormat(
+   'sv-SE',{
+    timeZone:'Asia/Tokyo',
+    year:'numeric',
+    month:'2-digit',
+    day:'2-digit'
+   }
+  ).format(new Date());
+
+  if(!a||
+     a.symbol!=='XAUUSD'||
+     a.date!==today||
+     !a.strategy||
+     !a.fundamental||
+     !(Date.parse(a.expires_at)>Date.now())){
+   return null;
+  }
+
+  return a;
+
+ }catch(e){
+  return null;
+ }
+}
+
+function live(){
+ return $('connection').textContent==='LIVE'&&
+        num(latest?.price)>0;
+}
+
+function currentPrice(){
+ return live()?num(latest.price):null;
+}
+
+function direction(v){
+ const s=String(v||'').toUpperCase();
+
+ if(/^(LONG|BUY)( |$)/.test(s))
+  return 'LONG';
+
+ if(/^(SHORT|SELL)( |$)/.test(s))
+  return 'SHORT';
+
+ return 'WAIT';
+}
+
+function rrValue(side,entry,tp,sl){
+
+ const sign=side==='LONG'?1:-1;
+
+ const risk=(entry-sl)*sign;
+ const reward=(tp-entry)*sign;
+
+ if(risk<=0||reward<=0)return null;
+
+ return reward/risk;
+}
+
+function money(v){
+ if(!Number.isFinite(v))return '--';
+
+ return (v<0?'-$':'$')+
+ Math.abs(v).toFixed(2);
+}
+
+function message(v,error=false){
+ simError=v;
+
+ if($('simMessage')){
+  $('simMessage').textContent=v;
+  $('simMessage').className=
+   error?'note red':'note green';
+ }
+}
+
+function openPosition(
+ mode,side,entry,tp,sl,reason
+){
+
+ if(!MODES.includes(mode))return false;
+
+ if(!['LONG','SHORT'].includes(side))
+  return false;
+
+ if(state.positions[mode]){
+  return false;
+ }
+
+ if(!live())return false;
+
+ if(![entry,tp,sl].every(
+  v=>Number.isFinite(v)&&v>0
+ ))return false;
+
+ const rr=rrValue(side,entry,tp,sl);
+
+ if(rr===null||rr<MIN_RR){
+  return false;
+ }
+
+ const lot=Number(state.settings.lot);
+ const contract=Number(state.settings.contract);
+ const cost=Number(state.settings.cost);
+
+ if(!Number.isFinite(lot)||lot<=0||
+    !Number.isFinite(contract)||contract<=0||
+    !Number.isFinite(cost)||cost<0){
+  return false;
+ }
+
+ state.sequence++;
+
+ state.positions[mode]={
+  id:Date.now()+'-'+state.sequence,
+  mode,
+  side,
+  entry,
+  tp,
+  sl,
+  rr,
+  lot,
+  contract,
+  cost,
+  reason,
+  opened:Date.now(),
+  mfe:0,
+  mae:0
+ };
+
+ saveSim();
+
+ return true;
+}
+
+function pnl(p,price){
+
+ const sign=p.side==='LONG'?1:-1;
+
+ return (price-p.entry)*
+ sign*p.lot*p.contract-p.cost;
+}
+
+function closePosition(mode,price,reason){
+
+ const p=state.positions[mode];
+
+ if(!p||!Number.isFinite(price))
+  return false;
+
+ const profit=pnl(p,price);
+
+ state.history.push({
+  ...p,
+  exit:price,
+  closed:Date.now(),
+  exitReason:reason,
+  profit
+ });
+
+ delete state.positions[mode];
+
+ saveSim();
+
+ return true;
+}
+
+function checkPositions(price){
+
+ for(const mode of MODES){
+
+  const p=state.positions[mode];
+
+  if(!p)continue;
+
+  const move=(price-p.entry)*
+   (p.side==='LONG'?1:-1);
+
+  p.mfe=Math.max(p.mfe||0,move);
+  p.mae=Math.max(p.mae||0,-move);
+
+  if(p.side==='LONG'){
+
+   if(price<=p.sl){
+    closePosition(mode,price,'SL');
+   }else if(price>=p.tp){
+    closePosition(mode,price,'TP');
+   }
+
+  }else{
+
+   if(price>=p.sl){
+    closePosition(mode,price,'SL');
+   }else if(price<=p.tp){
+    closePosition(mode,price,'TP');
+   }
+
+  }
+
+ }
+
+}
+
+function coreSignal(){
+
+ if(!latest)return null;
+
+ let side='WAIT';
+
+ if(latest.entry_long==='YES')
+  side='LONG';
+
+ if(latest.entry_short==='YES'){
+  if(side==='LONG')return null;
+  side='SHORT';
+ }
+
+ if(side==='WAIT')return null;
+
+ const tp=num(latest.position_tp)??
+          num(latest.tp);
+
+ const sl=num(latest.position_sl)??
+          num(latest.sl);
+
+ if(tp===null||sl===null)
+  return null;
+
+ const key=[
+  latest.ticker,
+  latest.entry_time||latest.bar_time,
+  side,
+  latest.position_pattern||
+  latest.setup_pattern
+ ].join('|');
+
+ return {
+  side,
+  tp,
+  sl,
+  key,
+  pattern:latest.position_pattern||
+          latest.setup_pattern||
+          'CORE'
+ };
+}
+
+function checkCore(mode,price){
+
+ if(!state.settings.enabled[mode])
+  return;
+
+ const signal=coreSignal();
+
+ if(!signal)return;
+
+ if(state.seen[mode]===signal.key)
+  return;
+
+ state.seen[mode]=signal.key;
+
+ if(state.positions[mode])return;
+
+ if(mode==='HYBRID'){
+
+  const a=getPlan();
+
+  if(!a)return;
+
+  if(direction(a.fundamental.bias)!==
+     signal.side)return;
+
+  if(direction(a.strategy.bias)!==
+     signal.side)return;
+
+ }
+
+ openPosition(
+  mode,
+  signal.side,
+  price,
+  signal.tp,
+  signal.sl,
+  signal.pattern
+ );
+
+}
+
+let previousPrice=null;
+
+function checkPlan(price){
+
+ if(!state.settings.enabled.PLAN)
+  return;
+
+ if(state.positions.PLAN)
+  return;
+
+ const a=getPlan();
+
+ if(!a||previousPrice===null)
+  return;
+
+ for(const side of ['LONG','SHORT']){
+
+  const s=side==='LONG'?
+   a.strategy.long:
+   a.strategy.short;
+
+  if(!s)continue;
+
+  const trigger=num(s.entry);
+  const tp=num(s.tp1);
+  const sl=num(s.sl);
+
+  if(trigger===null||
+     tp===null||
+     sl===null)continue;
+
+  const key=[
+   a.updated_at,
+   side,
+   trigger
+  ].join('|');
+
+  if(state.planUsed[key])
+   continue;
+
+  const crossed=side==='LONG'?
+   previousPrice<trigger&&price>=trigger:
+   previousPrice>trigger&&price<=trigger;
+
+  if(!crossed)continue;
+
+  if(openPosition(
+   'PLAN',
+   side,
+   price,
+   tp,
+   sl,
+   'PLAN PRICE TRIGGER'
+  )){
+   state.planUsed[key]=true;
+   saveSim();
+   break;
+  }
+
+ }
+
+}
+
+let lastSnapshot='';
+
+function processMarket(){
+
+ if(!live()){
+  previousPrice=null;
+  return;
+ }
+
+ const price=currentPrice();
+
+ const snapshot=[
+  latest.received_at,
+  latest.bar_time,
+  latest.price
+ ].join('|');
+
+ if(snapshot===lastSnapshot)
+  return;
+
+ lastSnapshot=snapshot;
+
+ checkPositions(price);
+ checkPlan(price);
+ checkCore('JUDGE',price);
+ checkCore('HYBRID',price);
+
+ previousPrice=price;
+
+ saveSim();
+}
+
+function stats(mode){
+
+ const h=state.history.filter(
+  p=>p.mode===mode
+ );
+
+ const wins=h.filter(p=>p.profit>0);
+ const losses=h.filter(p=>p.profit<0);
+ const be=h.length-wins.length-losses.length;
+
+ const grossWin=wins.reduce(
+  (a,p)=>a+p.profit,0
+ );
+
+ const grossLoss=-losses.reduce(
+  (a,p)=>a+p.profit,0
+ );
+
+ let equity=0;
+ let peak=0;
+ let dd=0;
+
+ for(const p of h){
+  equity+=p.profit;
+  peak=Math.max(peak,equity);
+  dd=Math.max(dd,peak-equity);
+ }
+
+ const avgWin=wins.length?
+  grossWin/wins.length:null;
+
+ const avgLoss=losses.length?
+  grossLoss/losses.length:null;
+
+ return {
+  n:h.length,
+  wins:wins.length,
+  losses:losses.length,
+  be,
+  wr:h.length?
+   wins.length/h.length*100:null,
+  pf:grossLoss>0?
+   grossWin/grossLoss:
+   grossWin>0?'∞':null,
+  net:equity,
+  dd,
+  rr:avgLoss>0&&avgWin!==null?
+   avgWin/avgLoss:null
+ };
+
+}
+
+function initUI(){
+
+ $('SIM').innerHTML=
+
+ card('SIMULATION ENGINE',
+
+ grid([
+  ['MODE','PAPER TRADING','green'],
+  ['最低RR','2.00'],
+  ['現在価格','--'],
+  ['MARKET','--']
+ ])+
+
+ '<p class="note">実口座とは接続しません。</p>'
+
+ )+
+
+ card('SIMULATION SETTINGS',
+
+ '<div class="grid">'+
+
+ '<div class="cell">'+
+ '<label>LOT</label>'+
+ '<input id="simLot" class="sim-input" type="number" min="0.01" step="0.01">'+
+ '</div>'+
+
+ '<div class="cell">'+
+ '<label>契約サイズ oz/lot</label>'+
+ '<input id="simContract" class="sim-input" type="number" min="1">'+
+ '</div>'+
+
+ '<div class="cell">'+
+ '<label>往復コスト USD/取引</label>'+
+ '<input id="simCost" class="sim-input" type="number" min="0" step="0.01">'+
+ '</div>'+
+
+ '</div>'+
+
+ '<button id="simSaveSettings" class="sim-btn">設定を保存</button>'
+
+ )+
+
+ card('AUTO SIMULATION',
+
+ ['PLAN','JUDGE','HYBRID'].map(
+  mode=>
+  '<div class="sim-switch">'+
+  '<div><b>'+mode+' AUTO</b>'+
+  '<div class="note">'+
+  ({
+   PLAN:'戦略の指定価格到達',
+   JUDGE:'CoreのENTRYシグナル',
+   HYBRID:'Core・FUND・PLAN一致'
+  })[mode]+
+  '</div></div>'+
+  '<input type="checkbox" id="auto'+mode+'">'+
+  '</div>'
+ ).join('')+
+
+ '<p class="note">OFFにしても保有中の仮想ポジションは決済監視を継続します。</p>'
+
+ )+
+
+ card('MANUAL ENTRY',
+
+ '<div class="grid">'+
+
+ '<button id="simLong" class="sim-btn sim-buy">LONG</button>'+
+
+ '<button id="simShort" class="sim-btn">SHORT</button>'+
+
+ '</div>'+
+
+ '<div class="grid" style="margin-top:10px">'+
+
+ '<div class="cell">'+
+ '<label>ENTRY 現在価格</label>'+
+ '<strong id="simEntry">--</strong>'+
+ '</div>'+
+
+ '<div class="cell">'+
+ '<label>RISK REWARD</label>'+
+ '<strong id="simRR">--</strong>'+
+ '</div>'+
+
+ '<div class="cell">'+
+ '<label>TAKE PROFIT</label>'+
+ '<input id="simTP" class="sim-input" type="number" step="0.001">'+
+ '</div>'+
+
+ '<div class="cell">'+
+ '<label>STOP LOSS</label>'+
+ '<input id="simSL" class="sim-input" type="number" step="0.001">'+
+ '</div>'+
+
+ '</div>'+
+
+ '<div id="simEstimate"></div>'+
+
+ '<button id="simImport" class="sim-btn">PLANからTP・SL取得</button>'+
+
+ '<button id="simOpen" class="sim-btn sim-buy">仮想エントリー</button>'+
+
+ '<p id="simMessage" class="note"></p>'
+
+ )+
+
+ '<div id="simPositions"></div>'+
+
+ '<div id="simPerformance"></div>'+
+
+ '<div id="simHistory"></div>'+
+
+ card('DATA MANAGEMENT',
+
+ '<button id="simExport" class="sim-btn">履歴JSONをコピー</button>'+
+
+ '<button id="simReset" class="sim-btn red">全シミュレーション履歴削除</button>'
+
+ );
+
+ $('simLot').value=state.settings.lot;
+ $('simContract').value=state.settings.contract;
+ $('simCost').value=state.settings.cost;
+
+ $('simSaveSettings').onclick=()=>{
+
+  const lot=num($('simLot').value);
+  const contract=num($('simContract').value);
+  const cost=num($('simCost').value);
+
+  if(lot===null||lot<=0||
+     contract===null||contract<=0||
+     cost===null||cost<0){
+
+   message('設定値を確認してください',true);
+   return;
+
+  }
+
+  state.settings.lot=lot;
+  state.settings.contract=contract;
+  state.settings.cost=cost;
+
+  saveSim();
+  message('設定を保存しました');
+  renderSim();
+
+ };
+
+ for(const mode of ['PLAN','JUDGE','HYBRID']){
+
+  const el=$('auto'+mode);
+
+  el.checked=!!state.settings.enabled[mode];
+
+  el.onchange=()=>{
+
+   state.settings.enabled[mode]=el.checked;
+
+   if(mode==='PLAN'){
+    previousPrice=currentPrice();
+   }
+
+   if(mode!=='PLAN'){
+    const signal=coreSignal();
+    if(signal)state.seen[mode]=signal.key;
+   }
+
+   saveSim();
+
+  };
+
+ }
+
+ $('simLong').onclick=()=>{
+  simSide='LONG';
+  updateSide();
+ };
+
+ $('simShort').onclick=()=>{
+  simSide='SHORT';
+  updateSide();
+ };
+
+ $('simTP').oninput=estimate;
+ $('simSL').oninput=estimate;
+
+ $('simImport').onclick=()=>{
+
+  const a=getPlan();
+
+  if(!a){
+   message('有効なPLANがありません',true);
+   return;
+  }
+
+  const s=simSide==='LONG'?
+   a.strategy.long:
+   a.strategy.short;
+
+  if(!s||
+     num(s.tp1)===null||
+     num(s.sl)===null){
+
+   message('PLANのTP・SLが未設定です',true);
+   return;
+
+  }
+
+  $('simTP').value=s.tp1;
+  $('simSL').value=s.sl;
+
+  estimate();
+
+  message('PLANからTP・SLを取得しました');
+
+ };
+
+ $('simOpen').onclick=()=>{
+
+  const price=currentPrice();
+  const tp=num($('simTP').value);
+  const sl=num($('simSL').value);
+
+  if(price===null){
+   message('相場データが停止しています',true);
+   return;
+  }
+
+  if(state.positions.MANUAL){
+   message('MANUALは保有中です',true);
+   return;
+  }
+
+  if(openPosition(
+   'MANUAL',
+   simSide,
+   price,
+   tp,
+   sl,
+   'MANUAL ENTRY'
+  )){
+
+   message('仮想エントリーしました');
+
+  }else{
+
+   message('TP・SL・最低RRを確認してください',true);
+
+  }
+
+  renderSim();
+
+ };
+
+ $('simExport').onclick=async()=>{
+
+  try{
+
+   await navigator.clipboard.writeText(
+    JSON.stringify(state,null,2)
+   );
+
+   message('履歴をコピーしました');
+
+  }catch(e){
+
+   message('コピーできませんでした',true);
+
+  }
+
+ };
+
+ $('simReset').onclick=()=>{
+
+  if(!confirm(
+   '仮想ポジションと全履歴を削除しますか？'
+  ))return;
+
+  state=emptyState();
+  previousPrice=null;
+
+  saveSim();
+  initUI();
+  renderSim();
+
+ };
+
+ updateSide();
+
+}
+
+function updateSide(){
+
+ $('simLong').className=
+  'sim-btn '+(
+   simSide==='LONG'?'sim-buy':''
+  );
+
+ $('simShort').className=
+  'sim-btn '+(
+   simSide==='SHORT'?'sim-sell':''
+  );
+
+ $('simOpen').className=
+  'sim-btn '+(
+   simSide==='LONG'?'sim-buy':'sim-sell'
+  );
+
+ $('simOpen').textContent=
+  simSide+' 仮想エントリー';
+
+ estimate();
+
+}
+
+function estimate(){
+
+ if(!$('simEntry'))return;
+
+ const price=currentPrice();
+ const tp=num($('simTP').value);
+ const sl=num($('simSL').value);
+
+ $('simEntry').textContent=fmt(price,3);
+
+ const rr=price!==null&&
+          tp!==null&&
+          sl!==null?
+  rrValue(simSide,price,tp,sl):null;
+
+ $('simRR').textContent=fmt(rr);
+
+ $('simRR').className=
+  rr===null?'muted':
+  rr>=MIN_RR?'green':'red';
+
+ const size=state.settings.lot*
+            state.settings.contract;
+
+ const cost=state.settings.cost;
+
+ $('simEstimate').innerHTML=grid([
+  [
+   '想定純利益',
+   rr!==null?
+    money(Math.abs(tp-price)*size-cost):'--',
+   'green'
+  ],
+  [
+   '想定損失',
+   rr!==null?
+    money(-Math.abs(price-sl)*size-cost):'--',
+   'red'
+  ]
+ ]);
+
+}
+
+function renderSim(){
+
+ if(!$('simPositions'))return;
+
+ estimate();
+
+ const price=currentPrice();
+
+ const posHTML=MODES.map(mode=>{
+
+  const p=state.positions[mode];
+
+  if(!p){
+
+   return row(
+    mode,
+    state.settings.enabled[mode]?
+     'AUTO WATCH':'STANDBY',
+    'muted'
+   );
+
+  }
+
+  const profit=price!==null?
+   pnl(p,price):null;
+
+  return '<div class="cell" style="margin-bottom:8px">'+
+
+   grid([
+    ['MODE',mode],
+    ['SIDE',p.side,color(p.side)],
+    ['ENTRY',fmt(p.entry,3)],
+    ['現在価格',fmt(price,3)],
+    ['TP',fmt(p.tp,3),'green'],
+    ['SL',fmt(p.sl,3),'red'],
+    ['LOT',p.lot],
+    ['ENTRY RR',fmt(p.rr)],
+    ['含み損益',profit===null?'--':money(profit),
+     profit===null?'muted':pc(profit)],
+    ['MFE / MAE',
+     fmt(p.mfe)+' / '+fmt(p.mae)]
+   ])+
+
+   row('開始日時',date(p.opened))+
+
+   row('ENTRY根拠',p.reason)+
+
+   '<button data-close="'+mode+
+   '" class="sim-btn">手動決済</button>'+
+
+   '</div>';
+
+ }).join('');
+
+ $('simPositions').innerHTML=
+  card('VIRTUAL POSITIONS',posHTML);
+
+ $('simPositions')
+ .querySelectorAll('[data-close]')
+ .forEach(b=>{
+
+  b.onclick=()=>{
+
+   const p=currentPrice();
+
+   if(p===null){
+    message('価格停止中は決済できません',true);
+    return;
+   }
+
+   if(!confirm('仮想ポジションを決済しますか？'))
+    return;
+
+   closePosition(
+    b.dataset.close,
+    p,
+    'MANUAL EXIT'
+   );
+
+   renderSim();
+
+  };
+
+ });
+
+ const result=MODES.map(mode=>{
+
+  const s=stats(mode);
+
+  return [
+   mode,
+   s.n,
+   s.wins,
+   s.losses,
+   s.be,
+   fmt(s.wr),
+   s.pf==='∞'?'∞':fmt(s.pf),
+   money(s.net),
+   money(s.dd),
+   fmt(s.rr)
+  ];
+
+ });
+
+ $('simPerformance').innerHTML=
+
+ card('MODE PERFORMANCE',
+
+ table([
+  'MODE','回数','勝','負','建値',
+  'WR%','PF','純利益','最大DD','実績RR'
+ ],result)+
+
+ '<p class="note">各モード独立集計。損益・DDはUSD。</p>'
+
+ );
+
+ const h=state.history.slice().reverse();
+
+ $('simHistory').innerHTML=
+
+ card('TRADE HISTORY',
+
+ h.length?
+
+ h.slice(0,50).map(p=>
+
+  '<div class="cell" style="margin-bottom:8px">'+
+
+  rows([
+   ['MODE',p.mode],
+   ['SIDE',p.side,color(p.side)],
+   ['ENTRY',fmt(p.entry,3)],
+   ['EXIT',fmt(p.exit,3)],
+   ['LOT',p.lot],
+   ['決済理由',p.exitReason],
+   ['純損益',money(p.profit),pc(p.profit)],
+   ['開始',date(p.opened)],
+   ['決済',date(p.closed)]
+  ])+
+
+  '</div>'
+
+ ).join(''):
+
+ '<p class="note">決済履歴なし</p>'
+
+ );
+
+ const hero=$('SIM').firstElementChild;
+
+ if(hero){
+
+  hero.innerHTML=
+   '<h2>SIMULATION ENGINE</h2>'+
+
+   grid([
+    ['MODE','PAPER TRADING','green'],
+    ['最低RR','2.00'],
+    ['現在価格',fmt(price,3)],
+    ['MARKET',live()?'LIVE':'STOPPED',
+     live()?'green':'red']
+   ])+
+
+   '<p class="note">実口座とは接続しません。</p>'+
+
+   (simStorageError?
+    '<p class="red">保存エラー：履歴を保持できない可能性があります。</p>':'');
+
+ }
+
+}
+
+function addPlanButton(){
+
+ if(!$('PLAN')||$('planSimButton'))
+  return;
+
+ const b=document.createElement('button');
+
+ b.id='planSimButton';
+ b.className='sim-btn sim-buy';
+ b.textContent='TRADE SIMULATIONを開く';
+
+ b.onclick=()=>openTab('SIM');
+
+ $('PLAN').prepend(b);
+
+}
+
+initUI();
+renderSim();
+addPlanButton();
+
+const previousRender=render;
+
+render=function(d){
+
+ previousRender(d);
+
+ processMarket();
+
+ if(!$('SIM').hidden)
+  renderSim();
+
+};
+
+setInterval(()=>{
+
+ processMarket();
+
+ addPlanButton();
+
+ if(!$('SIM').hidden)
+  renderSim();
+
+},1000);
+
+document.addEventListener(
+ 'visibilitychange',
+ ()=>{
+  if(document.hidden){
+   saveSim();
+   previousPrice=null;
+  }else{
+   previousPrice=null;
+   renderSim();
+  }
+ }
+);
+
+})();
+</script>
 </body>
 </html>
