@@ -19,4 +19,418 @@ function equity(d){let a=String(d.equity_recent??'').split(',').map(num);if(a.le
 function status(){let t=time(latest?.received_at),b=time(latest?.bar_time),age=Date.now()-t,barAge=Date.now()-b,mode=failed?'OFFLINE':!latest?'CONNECTING':!Number.isFinite(t)||age< -60000?'TIME ERROR':age>180000||!Number.isFinite(b)||barAge>240000||barAge< -60000?'STALE':String(latest.market_open).toUpperCase()==='NO'?'CLOSED':'LIVE';$('connection').textContent=mode;$('connection').className='badge '+(mode==='LIVE'?'green':mode==='CONNECTING'?'yellow':'red');$('clock').textContent=Number.isFinite(t)?'最終受信 '+date(t)+' / '+Math.max(0,Math.floor(age/1000))+'秒前':'受信時刻不明';if($('judge')){$('judge').textContent=mode==='LIVE'?val(latest.judge):mode;$('judge').className='judge '+(mode==='LIVE'?color(latest.judge):'yellow');$('reason').textContent=mode==='LIVE'?val(latest.reason):'現在の売買判定として使用できません'}}
 async function get(url){let c=new AbortController(),timer=setTimeout(()=>c.abort(),8000);try{let r=await fetch(url+'?t='+Date.now(),{cache:'no-store',signal:c.signal});if(!r.ok)throw Error('HTTP '+r.status);return await r.json()}finally{clearTimeout(timer)}}async function refresh(){if(busy)return;busy=true;try{let j=await get(API);if(j.ok!==true||!j.latest||num(j.latest.price)===null)throw Error('No valid data');latest=j.latest;window.latestData=latest;failed=false;render(latest)}catch(e){failed=true;status();$('clock').textContent+=' / '+e.message}finally{busy=false}}$('refresh').onclick=refresh;
 $('FUND').innerHTML=card('FUNDAMENTAL ANALYSIS / CHATGPT','<p class="note">分析API未接続。売買判定には反映しません。</p>')+card('NEWS','<div id="newsStatus" class="sub">取得中</div><div id="newsList"></div><p class="note">重要度は見出し分類であり、売買方向ではありません。</p>');async function refreshNews(){try{let j=await get(NEWS_API);if(!Array.isArray(j.items))throw Error('News unavailable');$('newsStatus').textContent=(j.partial?'一部取得':'取得成功')+' / '+date(j.updated_at);$('newsList').replaceChildren();for(let item of j.items.slice(0,10)){let box=document.createElement('div'),a=document.createElement('a'),meta=document.createElement('div');box.className='news';a.textContent=val(item.title);if(/^https:\/\//i.test(String(item.link||''))){a.href=item.link;a.target='_blank';a.rel='noopener noreferrer'}meta.className='sub';meta.textContent=val(item.risk)+' / '+date(item.published);box.append(a,meta);$('newsList').append(box)}if(!j.items.length)$('newsList').textContent='記事なし'}catch(e){$('newsStatus').textContent='ニュース接続エラー / 更新停止'}}refresh();refreshNews();setInterval(refresh,10000);setInterval(status,1000);setInterval(refreshNews,300000);document.addEventListener('visibilitychange',()=>{if(!document.hidden){status();refresh()}});if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(console.error);
-</script></body></html>
+</script>
+<style>
+nav{grid-template-columns:repeat(6,1fr)}
+.analysis-input{
+ width:100%;min-height:180px;
+ background:#0b1424;color:#f5f7fb;
+ border:1px solid #25344d;
+ border-radius:12px;padding:12px;
+ font-size:14px;resize:vertical
+}
+.analysis-btn{
+ width:100%;padding:14px;margin-top:10px;
+ background:#183b32;color:#72e6ad;
+ font-size:14px;font-weight:800
+}
+.analysis-text{
+ white-space:pre-wrap;
+ overflow-wrap:anywhere;
+ line-height:1.8;font-size:14px
+}
+</style>
+<script>
+(function(){
+
+const KEY='xauusd.analysis.v31';
+const BIAS=['BUY','SELL','NEUTRAL','WAIT'];
+let analysis=null;
+
+document.title='XAUUSD JUDGE 3.1';
+
+document.querySelector('.header .sub')
+.innerHTML='APP v3.1 / CORE <span id="version">--</span>';
+
+tabs.push('PLAN');
+
+const plan=document.createElement('section');
+plan.id='PLAN';
+plan.hidden=true;
+$('tabs').appendChild(plan);
+
+const btn=document.createElement('button');
+btn.dataset.tab='PLAN';
+btn.innerHTML='<span>▣</span>PLAN';
+document.querySelector('nav').appendChild(btn);
+
+document.querySelectorAll('nav button')
+.forEach(b=>{
+ b.onclick=()=>{
+  tabs.forEach(t=>$(t).hidden=t!==b.dataset.tab);
+  document.querySelectorAll('nav button')
+  .forEach(x=>x.classList.toggle('active',x===b));
+  window.scrollTo(0,0);
+ };
+});
+
+const oldFund=$('FUND').firstElementChild;
+if(oldFund)oldFund.remove();
+
+$('FUND').insertAdjacentHTML('afterbegin',
+ card('FUNDAMENTAL ANALYSIS / CHATGPT',
+ '<div id="fundAnalysis"></div>')+
+ card('MANUAL UPDATE',
+ '<p class="note">ChatGPTの分析JSONを貼り付けてください。</p>'+
+ '<textarea id="analysisInput" class="analysis-input" placeholder="JSONを貼り付け"></textarea>'+
+ '<button id="applyAnalysis" class="analysis-btn">分析データを反映</button>'+
+ '<button id="clearAnalysis" style="width:100%;margin-top:8px">保存データを削除</button>'+
+ '<p id="analysisMessage" class="note"></p>')
+);
+
+function todayJST(){
+ return new Intl.DateTimeFormat('sv-SE',{
+  timeZone:'Asia/Tokyo',
+  year:'numeric',
+  month:'2-digit',
+  day:'2-digit'
+ }).format(new Date());
+}
+
+function validObject(v){
+ return v!==null&&typeof v==='object'&&!Array.isArray(v);
+}
+
+function validate(a){
+ if(!validObject(a))
+  throw Error('JSON形式が不正です');
+
+ if(a.symbol!=='XAUUSD')
+  throw Error('XAUUSD専用です');
+
+ if(!validObject(a.fundamental)||
+    !validObject(a.strategy))
+  throw Error('分析項目が不足しています');
+
+ if(!BIAS.includes(a.fundamental.bias)||
+    !BIAS.includes(a.strategy.bias))
+  throw Error('方向指定が不正です');
+
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(a.date||''))
+  throw Error('日付形式が不正です');
+
+ const u=Date.parse(a.updated_at);
+ const e=Date.parse(a.expires_at);
+
+ if(!Number.isFinite(u)||
+    !Number.isFinite(e)||
+    e<=u||u>Date.now()+60000)
+  throw Error('更新日時・有効期限が不正です');
+
+ if(a.date!==todayJST()||e<=Date.now())
+  throw Error('本日分の有効な分析を入力してください');
+
+ return a;
+}
+
+function fresh(){
+ return analysis&&
+ analysis.date===todayJST()&&
+ Date.parse(analysis.expires_at)>Date.now();
+}
+
+function textBlock(v){
+ return '<div class="analysis-text">'+esc(v)+'</div>';
+}
+
+function scenario(title,s,side){
+
+ s=validObject(s)?s:{};
+
+ const entry=num(s.entry);
+ const sl=num(s.sl);
+ const tp1=num(s.tp1);
+ const tp2=num(s.tp2);
+
+ const risk=entry!==null&&sl!==null?
+ (entry-sl)*side:null;
+
+ const rr1=risk>0&&tp1!==null?
+ (tp1-entry)*side/risk:null;
+
+ const rr2=risk>0&&tp2!==null?
+ (tp2-entry)*side/risk:null;
+
+ return card(title,
+ rows([
+  ['エントリー条件',s.condition],
+  ['ENTRY',fmt(entry)],
+  ['TP1',fmt(tp1)],
+  ['TP2',fmt(tp2)],
+  ['SL',fmt(sl)],
+  ['TP1 RR',fmt(rr1),
+   rr1===null?'muted':rr1>=2?'green':'red'],
+  ['TP2 RR',fmt(rr2),
+   rr2===null?'muted':rr2>=2?'green':'red'],
+  ['無効化条件',s.invalidation]
+ ])+
+ '<p class="note">参考シナリオ。ENTRY時にRRを再確認。</p>'
+ );
+}
+
+function renderAnalysis(){
+
+ if(!analysis){
+
+  $('fundAnalysis').innerHTML=
+  '<p class="note">分析データ未登録</p>';
+
+  $('PLAN').innerHTML=card(
+   "TODAY'S STRATEGY",
+   '<p class="note">FUNDから本日の分析を反映してください。</p>'
+  );
+
+  return;
+ }
+
+ const a=analysis;
+ const f=a.fundamental;
+ const s=a.strategy;
+ const active=fresh();
+
+ const freshness=active?
+ '<span class="green">有効</span>':
+ '<span class="red">期限切れ・参考表示のみ</span>';
+
+ $('fundAnalysis').innerHTML=
+ '<div class="hero">'+
+ '<div class="sub">FUNDAMENTAL BIAS</div>'+
+ '<div class="judge '+(active?color(f.bias):'muted')+'">'+
+ esc(active?f.bias:'EXPIRED')+'</div>'+
+ freshness+'</div>'+
+
+ rows([
+  ['分析日時',date(a.updated_at)],
+  ['有効期限',date(a.expires_at)],
+  ['ドル指数 DXY',f.dxy],
+  ['米10年債利回り',f.us10y],
+  ['米実質金利',f.real_yield],
+  ['FRB金融政策',f.fed],
+  ['経済指標',f.economic],
+  ['地政学リスク',f.geopolitics],
+  ['金の需給',f.gold_demand],
+  ['市場リスク',f.risk]
+ ])+
+
+ '<h2 style="margin-top:16px">総合分析</h2>'+
+ textBlock(f.summary)+
+
+ '<h2 style="margin-top:16px">情報源</h2>'+
+ textBlock(Array.isArray(a.sources)?
+ a.sources.join('\n'):a.sources);
+
+ $('PLAN').innerHTML=
+
+ card("TODAY'S STRATEGY",
+
+ '<div class="sub">'+esc(a.date)+' JST</div>'+
+
+ '<div class="hero">'+
+ '<div class="judge '+(active?color(s.bias):'muted')+'">'+
+ esc(active?s.bias:'EXPIRED')+'</div>'+
+ freshness+'</div>'+
+
+ grid([
+  ['想定上限',fmt(s.range_high)],
+  ['想定下限',fmt(s.range_low)],
+  ['重要PIVOT',fmt(s.pivot)],
+  ['現在価格',fmt(latest?.price)]
+ ])+
+
+ rows([
+  ['RESISTANCE',s.resistance],
+  ['SUPPORT',s.support]
+ ])+
+
+ textBlock(s.summary)
+ )+
+
+ scenario('LONG SCENARIO',s.long,1)+
+ scenario('SHORT SCENARIO',s.short,-1)+
+
+ card('SESSION STRATEGY',
+ rows([
+  ['東京市場',s.tokyo],
+  ['ロンドン市場',s.london],
+  ['NY市場',s.newyork]
+ ])
+ )+
+
+ card('ECONOMIC CALENDAR',
+ textBlock(Array.isArray(a.events)?
+ a.events.join('\n'):a.events)
+ )+
+
+ card('RISK / INVALIDATION',
+ textBlock(s.risk)
+ )+
+
+ '<p class="note">想定レンジは予測であり、到達を保証するものではありません。</p>';
+}
+
+function renderIntegration(){
+
+ let box=$('fundIntegration');
+
+ if(!box){
+
+  const hero=$('JUDGE').firstElementChild;
+
+  if(!hero)return;
+
+  box=document.createElement('div');
+  box.id='fundIntegration';
+  hero.after(box);
+ }
+
+ const live=$('connection').textContent==='LIVE';
+
+ const tech=String(
+ latest?.judge||'WAIT'
+ ).toUpperCase();
+
+ const t=/^(BUY|LONG)( |$)/.test(tech)?'BUY':
+ /^(SELL|SHORT)( |$)/.test(tech)?'SELL':'WAIT';
+
+ const f=fresh()?
+ analysis.fundamental.bias:'UNKNOWN';
+
+ let result='テクニカルのみ';
+ let c='muted';
+
+ if(!live){
+  result='相場データ停止';
+  c='yellow';
+ }else if(t==='WAIT'){
+  result='待機継続';
+  c='yellow';
+ }else if(f===t){
+  result='方向一致';
+  c='green';
+ }else if(f==='BUY'||f==='SELL'){
+  result='逆行注意';
+  c='yellow';
+ }
+
+ box.innerHTML=card(
+ 'TECHNICAL × FUNDAMENTAL',
+
+ grid([
+  ['TECHNICAL',live?tech:'STALE',
+   live?color(tech):'muted'],
+  ['FUNDAMENTAL',f,color(f)]
+ ])+
+
+ row('統合評価',result,c)+
+
+ '<p class="note">参考情報。Coreの売買判定は変更しません。</p>'
+ );
+}
+
+$('applyAnalysis').onclick=()=>{
+
+ try{
+
+  const a=validate(
+   JSON.parse($('analysisInput').value)
+  );
+
+  localStorage.setItem(KEY,JSON.stringify(a));
+
+  analysis=a;
+
+  renderAnalysis();
+  renderIntegration();
+
+  $('analysisMessage').textContent=
+  '分析データを保存しました';
+
+  $('analysisMessage').className='note green';
+
+ }catch(e){
+
+  $('analysisMessage').textContent=e.message;
+  $('analysisMessage').className='note red';
+
+ }
+};
+
+$('clearAnalysis').onclick=()=>{
+
+ if(!confirm('保存した分析データを削除しますか？'))
+ return;
+
+ try{
+
+  localStorage.removeItem(KEY);
+
+  analysis=null;
+
+  $('analysisInput').value='';
+
+  renderAnalysis();
+  renderIntegration();
+
+  $('analysisMessage').textContent='削除しました';
+
+ }catch(e){
+
+  $('analysisMessage').textContent=e.message;
+
+ }
+};
+
+try{
+
+ const saved=JSON.parse(
+ localStorage.getItem(KEY)||'null'
+ );
+
+ if(saved&&
+ validObject(saved.fundamental)&&
+ validObject(saved.strategy)&&
+ saved.symbol==='XAUUSD'){
+
+  analysis=saved;
+
+  $('analysisInput').value=
+  JSON.stringify(saved,null,2);
+
+ }
+
+}catch(e){
+
+ $('analysisMessage').textContent=
+ '保存データを読み込めません';
+
+}
+
+const originalRender=render;
+
+render=function(d){
+ originalRender(d);
+ renderIntegration();
+};
+
+renderAnalysis();
+renderIntegration();
+
+setInterval(()=>{
+ renderAnalysis();
+ renderIntegration();
+},1000);
+
+})();
+</script>
+</body>
+</html>
