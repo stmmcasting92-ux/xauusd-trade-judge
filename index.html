@@ -1571,9 +1571,874 @@ function addPlanButton(){
 
 }
 
+// ==========================================
+// EXNESS COST ENGINE / APP v3.3
+// ==========================================
+
+const EXNESS_KEY='xauusd.exness.cost.v33';
+
+let exness={
+ spread:0.200,
+ cashback:6.48,
+ usdJpy:155,
+ cashbackEnabled:true,
+ minNetRR:2.0
+};
+
+try{
+
+ const saved=JSON.parse(
+  localStorage.getItem(EXNESS_KEY)||'null'
+ );
+
+ if(saved){
+  exness={...exness,...saved};
+ }
+
+}catch(e){}
+
+function saveExness(){
+
+ localStorage.setItem(
+  EXNESS_KEY,
+  JSON.stringify(exness)
+ );
+
+}
+
+function exnessCost(
+ lot=state.settings.lot,
+ contract=state.settings.contract
+){
+
+ lot=Number(lot);
+ contract=Number(contract);
+
+ const spreadCost=
+  exness.spread*lot*contract;
+
+ const cashback=
+  exness.cashbackEnabled?
+  exness.cashback*lot:0;
+
+ const extraCost=
+  Number(state.settings.cost)||0;
+
+ const netCost=
+  spreadCost+extraCost-cashback;
+
+ return {
+  spreadCost,
+  cashback,
+  extraCost,
+  netCost
+ };
+
+}
+
+function jpy(v){
+
+ if(!Number.isFinite(v))return '--';
+
+ return Math.round(
+  v*exness.usdJpy
+ ).toLocaleString('ja-JP')+'円';
+
+}
+
+function netRR(
+ side,entry,tp,sl,
+ lot=state.settings.lot,
+ contract=state.settings.contract
+){
+
+ const sign=side==='LONG'?1:-1;
+
+ const risk=(entry-sl)*sign;
+ const reward=(tp-entry)*sign;
+
+ if(risk<=0||reward<=0)
+  return null;
+
+ const size=lot*contract;
+ const cost=exnessCost(lot,contract);
+
+ const netProfit=
+  reward*size-cost.netCost;
+
+ const netLoss=
+  risk*size+cost.netCost;
+
+ if(netProfit<=0||netLoss<=0)
+  return null;
+
+ return netProfit/netLoss;
+
+}
+
+// ==========================================
+// ENTRY / COST ADJUSTMENT
+// ==========================================
+
+const oldOpenPosition=openPosition;
+
+openPosition=function(
+ mode,side,entry,tp,sl,reason
+){
+
+ const rr=netRR(
+  side,entry,tp,sl
+ );
+
+ if(rr===null||
+    rr<exness.minNetRR){
+
+  if(mode==='MANUAL'){
+   message(
+    'コスト反映後のRRが不足しています',
+    true
+   );
+  }
+
+  return false;
+
+ }
+
+ const result=oldOpenPosition(
+  mode,side,entry,tp,sl,reason
+ );
+
+ if(!result)return false;
+
+ const p=state.positions[mode];
+
+ const cost=exnessCost(
+  p.lot,p.contract
+ );
+
+ p.cost=cost.netCost;
+ p.spreadCost=cost.spreadCost;
+ p.cashback=cost.cashback;
+ p.extraCost=cost.extraCost;
+
+ p.spread=exness.spread;
+ p.usdJpy=exness.usdJpy;
+
+ p.rawRR=p.rr;
+ p.netRR=rr;
+ p.rr=rr;
+
+ p.costVersion='3.3';
+
+ saveSim();
+
+ return true;
+
+};
+
+// ==========================================
+// PNL / NET COST
+// ==========================================
+
+pnl=function(p,price){
+
+ const sign=
+  p.side==='LONG'?1:-1;
+
+ const gross=
+  (price-p.entry)*
+  sign*p.lot*p.contract;
+
+ return gross-
+  (Number(p.cost)||0);
+
+};
+
+const oldClosePosition=closePosition;
+
+closePosition=function(
+ mode,price,reason
+){
+
+ const p=state.positions[mode];
+
+ if(!p)return false;
+
+ const sign=
+  p.side==='LONG'?1:-1;
+
+ const gross=
+  (price-p.entry)*
+  sign*p.lot*p.contract;
+
+ const result=oldClosePosition(
+  mode,price,reason
+ );
+
+ if(!result)return false;
+
+ const h=state.history[
+  state.history.length-1
+ ];
+
+ h.grossProfit=gross;
+
+ h.netProfit=h.profit;
+
+ h.profitJPY=
+  h.profit*
+  (p.usdJpy||exness.usdJpy);
+
+ saveSim();
+
+ return true;
+
+};
+
+// ==========================================
+// EXNESS SETTINGS UI
+// ==========================================
+
+function addExnessUI(){
+
+ if($('exnessSettings'))return;
+
+ const box=document.createElement('div');
+
+ box.id='exnessSettings';
+
+ box.innerHTML=card(
+
+  'EXNESS COST SETTINGS',
+
+  '<p class="note">STANDARD / XAUUSDm</p>'+
+
+  '<div class="grid">'+
+
+  '<div class="cell">'+
+  '<label>SPREAD USD</label>'+
+  '<input id="exSpread" '+
+  'class="sim-input" type="number" '+
+  'min="0" step="0.001">'+
+  '</div>'+
+
+  '<div class="cell">'+
+  '<label>CB USD / LOT</label>'+
+  '<input id="exCashback" '+
+  'class="sim-input" type="number" '+
+  'min="0" step="0.01">'+
+  '</div>'+
+
+  '<div class="cell">'+
+  '<label>USDJPY</label>'+
+  '<input id="exUSDJPY" '+
+  'class="sim-input" type="number" '+
+  'min="1" step="0.01">'+
+  '</div>'+
+
+  '<div class="cell">'+
+  '<label>最低実質RR</label>'+
+  '<input id="exMinRR" '+
+  'class="sim-input" type="number" '+
+  'min="2" step="0.1">'+
+  '</div>'+
+
+  '</div>'+
+
+  '<div class="sim-switch">'+
+  '<b>キャッシュバック反映</b>'+
+  '<input id="exCBEnabled" '+
+  'type="checkbox">'+
+  '</div>'+
+
+  '<button id="exSave" '+
+  'class="sim-btn sim-buy">'+
+  'EXNESS設定を保存</button>'+
+
+  '<div id="exCostView"></div>'+
+
+  '<p id="exMessage" class="note"></p>'
+
+ );
+
+ const hero=$('SIM').firstElementChild;
+
+ hero.after(box);
+
+ $('exSpread').value=exness.spread;
+ $('exCashback').value=exness.cashback;
+ $('exUSDJPY').value=exness.usdJpy;
+ $('exMinRR').value=exness.minNetRR;
+
+ $('exCBEnabled').checked=
+  exness.cashbackEnabled;
+
+ $('exSave').onclick=()=>{
+
+  const spread=num($('exSpread').value);
+
+  const cashback=num(
+   $('exCashback').value
+  );
+
+  const fx=num($('exUSDJPY').value);
+
+  const rr=num($('exMinRR').value);
+
+  if(spread===null||spread<0||
+     cashback===null||cashback<0||
+     fx===null||fx<=0||
+     rr===null||rr<2){
+
+   $('exMessage').textContent=
+    '設定値を確認してください';
+
+   $('exMessage').className=
+    'note red';
+
+   return;
+
+  }
+
+  exness.spread=spread;
+  exness.cashback=cashback;
+  exness.usdJpy=fx;
+  exness.minNetRR=rr;
+
+  exness.cashbackEnabled=
+   $('exCBEnabled').checked;
+
+  try{
+
+   saveExness();
+
+   $('exMessage').textContent=
+    'EXNESS設定を保存しました';
+
+   $('exMessage').className=
+    'note green';
+
+  }catch(e){
+
+   $('exMessage').textContent=
+    '設定を保存できませんでした';
+
+   $('exMessage').className=
+    'note red';
+
+  }
+
+  renderSim();
+
+ };
+
+}
+
+function renderExnessCost(){
+
+ if(!$('exCostView'))return;
+
+ const c=exnessCost();
+
+ const lot=state.settings.lot;
+
+ $('exCostView').innerHTML=
+
+  '<h2 style="margin-top:16px">'+
+  'COST PER TRADE</h2>'+
+
+  grid([
+
+   ['LOT',lot],
+
+   ['SPREAD COST',
+    '$'+c.spreadCost.toFixed(4),
+    'red'],
+
+   ['CASHBACK',
+    '$'+c.cashback.toFixed(4),
+    'green'],
+
+   ['追加コスト',
+    '$'+c.extraCost.toFixed(4)],
+
+   ['NET COST',
+    '$'+c.netCost.toFixed(4),
+    pc(-c.netCost)],
+
+   ['円換算',
+    jpy(c.netCost),
+    pc(-c.netCost)]
+
+  ])+
+
+  rows([
+
+   ['10回取引',
+    jpy(c.netCost*10)],
+
+   ['50回取引',
+    jpy(c.netCost*50)],
+
+   ['100回取引',
+    jpy(c.netCost*100)],
+
+   ['200回取引',
+    jpy(c.netCost*200)],
+
+   ['300回取引',
+    jpy(c.netCost*300)]
+
+  ]);
+
+}
+
+// ==========================================
+// MANUAL / REAL RR
+// ==========================================
+
+const oldEstimate=estimate;
+
+estimate=function(){
+
+ oldEstimate();
+
+ if(!$('simEntry'))return;
+
+ const price=currentPrice();
+
+ const tp=num($('simTP').value);
+ const sl=num($('simSL').value);
+
+ if(price===null||
+    tp===null||
+    sl===null)return;
+
+ const raw=rrValue(
+  simSide,price,tp,sl
+ );
+
+ const real=netRR(
+  simSide,price,tp,sl
+ );
+
+ const size=
+  state.settings.lot*
+  state.settings.contract;
+
+ const c=exnessCost();
+
+ const valid=raw!==null;
+
+ const profit=valid?
+  Math.abs(tp-price)*size-
+  c.netCost:null;
+
+ const loss=valid?
+  Math.abs(price-sl)*size+
+  c.netCost:null;
+
+ $('simRR').textContent=
+  fmt(real);
+
+ $('simRR').className=
+  real===null?'muted':
+  real>=exness.minNetRR?
+  'green':'red';
+
+ $('simEstimate').innerHTML=
+
+  grid([
+
+   ['通常RR',fmt(raw)],
+
+   ['実質RR',fmt(real),
+    real===null?'muted':
+    real>=exness.minNetRR?
+    'green':'red'],
+
+   ['想定純利益',
+    profit===null?
+    '--':money(profit),
+    'green'],
+
+   ['想定純損失',
+    loss===null?
+    '--':money(-loss),
+    'red'],
+
+   ['利益 JPY',
+    profit===null?
+    '--':jpy(profit),
+    'green'],
+
+   ['損失 JPY',
+    loss===null?
+    '--':jpy(-loss),
+    'red'],
+
+   ['SPREAD',
+    '$'+c.spreadCost.toFixed(4)],
+
+   ['CASHBACK',
+    '$'+c.cashback.toFixed(4),
+    'green']
+
+  ])+
+
+  '<p class="note">'+
+
+  (
+   real===null?
+   '価格設定を確認してください':
+
+   real>=exness.minNetRR?
+   '実質RR条件クリア':
+
+   '実質RR不足：エントリー不可'
+  )+
+
+  '</p>';
+
+};
+
+// ==========================================
+// COST PERFORMANCE
+// ==========================================
+
+function costStats(mode){
+
+ const h=state.history.filter(
+  p=>p.mode===mode&&
+     p.costVersion==='3.3'
+ );
+
+ const sum=k=>h.reduce(
+  (a,p)=>a+(Number(p[k])||0),0
+ );
+
+ return {
+
+  count:h.length,
+
+  gross:sum('grossProfit'),
+
+  spread:sum('spreadCost'),
+
+  cashback:sum('cashback'),
+
+  extra:sum('extraCost'),
+
+  net:sum('profit'),
+
+  yen:sum('profitJPY')
+
+ };
+
+}
+
+function renderCostStats(){
+
+ let box=$('exCostStats');
+
+ if(!box){
+
+  box=document.createElement('div');
+
+  box.id='exCostStats';
+
+  $('simPerformance').after(box);
+
+ }
+
+ box.innerHTML=card(
+
+  'EXNESS COST PERFORMANCE',
+
+  table(
+
+   [
+    'MODE',
+    '回数',
+    'コスト前',
+    'SPREAD',
+    'CB',
+    '追加費用',
+    'NET USD',
+    'NET JPY'
+   ],
+
+   MODES.map(mode=>{
+
+    const s=costStats(mode);
+
+    return [
+
+     mode,
+
+     s.count,
+
+     money(s.gross),
+
+     money(s.spread),
+
+     money(s.cashback),
+
+     money(s.extra),
+
+     money(s.net),
+
+     Math.round(s.yen)
+      .toLocaleString('ja-JP')+'円'
+
+    ];
+
+   })
+
+  )+
+
+  '<p class="note">'+
+  'v3.3以降の新規取引のみ集計。'+
+  '円換算はエントリー時の設定レート。'+
+  '</p>'
+
+ );
+
+}
+
+// ==========================================
+// JUDGE / PLAN NET RR
+// ==========================================
+
+function addNetRRView(){
+
+ if(!$('JUDGE'))return;
+
+ let box=$('judgeNetRR');
+
+ if(!box){
+
+  const hero=$('JUDGE')
+   .firstElementChild;
+
+  if(!hero)return;
+
+  box=document.createElement('div');
+
+  box.id='judgeNetRR';
+
+  hero.after(box);
+
+ }
+
+ const price=currentPrice();
+
+ const c=exnessCost();
+
+ function adjusted(raw){
+
+  const r=num(raw);
+
+  if(r===null||r<=0)return null;
+
+  return r;
+
+ }
+
+ box.innerHTML=card(
+
+  'EXNESS TRADING COST',
+
+  grid([
+
+   ['SPREAD',
+    exness.spread.toFixed(3)],
+
+   ['CB / LOT',
+    '$'+exness.cashback.toFixed(2)],
+
+   ['NET COST',
+    '$'+c.netCost.toFixed(4)],
+
+   ['円換算',
+    jpy(c.netCost)],
+
+   ['CORE BUY RR',
+    fmt(adjusted(latest?.rr_long))],
+
+   ['CORE SELL RR',
+    fmt(adjusted(latest?.rr_short))]
+
+  ])+
+
+  '<p class="note">'+
+  'Core RRは受信値。'+
+  'SIMの実質RRは別途計算します。'+
+  '</p>'
+
+ );
+
+ if(!$('PLAN'))return;
+
+ let planBox=$('planNetRR');
+
+ if(!planBox){
+
+  planBox=document.createElement('div');
+
+  planBox.id='planNetRR';
+
+  $('PLAN').appendChild(planBox);
+
+ }
+
+ const a=getPlan();
+
+ const result=[];
+
+ for(const side of ['LONG','SHORT']){
+
+  const s=side==='LONG'?
+   a?.strategy?.long:
+   a?.strategy?.short;
+
+  const entry=num(s?.entry);
+  const tp=num(s?.tp1);
+  const sl=num(s?.sl);
+
+  const rr=
+   entry!==null&&
+   tp!==null&&
+   sl!==null?
+   netRR(side,entry,tp,sl):null;
+
+  result.push([
+
+   side+' NET RR',
+
+   fmt(rr),
+
+   rr===null?'muted':
+   rr>=exness.minNetRR?
+   'green':'red'
+
+  ]);
+
+ }
+
+ planBox.innerHTML=card(
+
+  'PLAN / NET RISK REWARD',
+
+  grid(result)+
+
+  row('最低実質RR',
+   fmt(exness.minNetRR))+
+
+  '<p class="note">'+
+  'PLANのENTRY・TP1・SLを使用。'+
+  '未設定・期限切れは計算しません。'+
+  '</p>'
+
+ );
+
+}
+
+// ==========================================
+// RENDER INTEGRATION
+// ==========================================
+
+const oldInitUI=initUI;
+
+initUI=function(){
+
+ oldInitUI();
+
+ addExnessUI();
+
+ const extraInput=$('simCost');
+
+ if(extraInput){
+
+  const label=extraInput
+   .parentElement
+   .querySelector('label');
+
+  if(label){
+
+   label.textContent=
+    '追加コスト USD/取引';
+
+  }
+
+ }
+
+ renderExnessCost();
+
+};
+
+const oldRenderSim=renderSim;
+
+renderSim=function(){
+
+ oldRenderSim();
+
+ addExnessUI();
+
+ renderExnessCost();
+
+ renderCostStats();
+
+ const hero=$('SIM')
+  .firstElementChild;
+
+ if(hero){
+
+  const cells=hero.querySelectorAll(
+   '.cell'
+  );
+
+  if(cells[1]){
+
+   const strong=cells[1]
+    .querySelector('strong');
+
+   if(strong){
+
+    strong.textContent=
+     fmt(exness.minNetRR);
+
+   }
+
+  }
+
+ }
+
+};
+
+document.title='XAUUSD JUDGE 3.3';
+
+document.querySelector('.header .sub')
+.innerHTML=
+ 'APP v3.3 / CORE <span id="version">'+
+ esc(latest?.version)+'</span>';
+
 initUI();
+
 renderSim();
+
 addPlanButton();
+
+addNetRRView();
+
+setInterval(
+ addNetRRView,
+ 1000
+);
+
+// ==========================================
+// END EXNESS COST ENGINE
+// ==========================================
 
 const previousRender=render;
 
