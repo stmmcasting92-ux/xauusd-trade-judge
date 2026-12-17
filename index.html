@@ -2479,5 +2479,1905 @@ document.addEventListener(
 
 })();
 </script>
+<style>
+nav{
+ grid-template-columns:repeat(8,1fr)
+}
+nav button{
+ font-size:8px;
+ padding:6px 0
+}
+nav span{
+ font-size:21px
+}
+.risk-input{
+ width:100%;
+ min-width:0;
+ background:#0b1424;
+ color:#f5f7fb;
+ border:1px solid #25344d;
+ border-radius:10px;
+ padding:12px 8px;
+ font-size:16px
+}
+.risk-btn{
+ width:100%;
+ padding:13px;
+ margin-top:8px;
+ font-weight:800
+}
+.risk-long{
+ background:#183b32;
+ color:#72e6ad;
+ border-color:#386c57
+}
+.risk-short{
+ background:#422633;
+ color:#ff7d8b;
+ border-color:#754052
+}
+.risk-danger{
+ background:#572b36;
+ color:#ffb3ba;
+ border-color:#85434e
+}
+.risk-position{
+ background:#0b1424;
+ border:1px solid #25344d;
+ border-radius:14px;
+ padding:12px;
+ margin:10px 0
+}
+.risk-position .grid{
+ margin-top:10px
+}
+.risk-position .cell{
+ padding:8px
+}
+.risk-equity{
+ font-size:clamp(26px,8vw,42px);
+ font-weight:900;
+ margin:10px 0
+}
+.risk-pnl{
+ font-size:24px;
+ font-weight:850;
+ margin:8px 0
+}
+.risk-caption{
+ color:#9fb0c9;
+ font-size:11px;
+ line-height:1.6
+}
+.risk-alert{
+ border:1px solid #85434e;
+ background:#35212d;
+ color:#ff7d8b;
+ padding:12px;
+ border-radius:12px;
+ margin:10px 0
+}
+.risk-warning{
+ border:1px solid #786033;
+ background:#30291d;
+ color:#f5b942;
+ padding:12px;
+ border-radius:12px;
+ margin:10px 0
+}
+.risk-safe{
+ border:1px solid #386c57;
+ background:#18332b;
+ color:#72e6ad;
+ padding:12px;
+ border-radius:12px;
+ margin:10px 0
+}
+</style>
+<script>
+(function(){
+
+'use strict';
+
+// ==========================================
+// 01. RISK MANAGEMENT SETTINGS
+// ==========================================
+
+const RISK_KEY='xauusd.risk.v34';
+const COST_KEY='xauusd.exness.cost.v33';
+const SIM_KEY='xauusd.simulation.v32';
+
+function defaultRisk(){
+
+ return {
+
+  balance:0,
+  currency:'JPY',
+
+  warning:5,
+  danger:10,
+  maximum:20,
+
+  positions:[],
+  history:[],
+
+  sequence:0,
+
+  updated:null
+
+ };
+
+}
+
+let risk=defaultRisk();
+let storageError=false;
+
+try{
+
+ const saved=JSON.parse(
+  localStorage.getItem(RISK_KEY)||'null'
+ );
+
+ if(saved&&
+    Array.isArray(saved.positions)&&
+    Array.isArray(saved.history)){
+
+  risk={
+   ...defaultRisk(),
+   ...saved
+  };
+
+ }
+
+}catch(e){
+
+ storageError=true;
+
+}
+
+function saveRisk(){
+
+ try{
+
+  risk.updated=Date.now();
+
+  localStorage.setItem(
+   RISK_KEY,
+   JSON.stringify(risk)
+  );
+
+  storageError=false;
+
+ }catch(e){
+
+  storageError=true;
+
+ }
+
+}
+
+function costSettings(){
+
+ let c={
+  spread:0.200,
+  cashback:6.48,
+  usdJpy:155,
+  cashbackEnabled:true
+ };
+
+ try{
+
+  const saved=JSON.parse(
+   localStorage.getItem(COST_KEY)||'null'
+  );
+
+  if(saved)c={...c,...saved};
+
+ }catch(e){}
+
+ let contract=100;
+
+ try{
+
+  const s=JSON.parse(
+   localStorage.getItem(SIM_KEY)||'null'
+  );
+
+  const n=num(s?.settings?.contract);
+
+  if(n!==null&&n>0){
+   contract=n;
+  }
+
+ }catch(e){}
+
+ const spread=num(c.spread);
+ const fx=num(c.usdJpy);
+ const cb=num(c.cashback);
+
+ return {
+
+  spread:spread!==null&&spread>=0?
+   spread:0.200,
+
+  usdJpy:fx!==null&&fx>0?
+   fx:155,
+
+  cashback:cb!==null&&cb>=0?
+   cb:6.48,
+
+  cashbackEnabled:
+   c.cashbackEnabled!==false,
+
+  contract
+
+ };
+
+}
+
+// ==========================================
+// 02. MARKET PRICE
+// ==========================================
+
+function riskMarket(){
+
+ const c=costSettings();
+
+ const price=num(latest?.price);
+
+ const live=
+  $('connection').textContent==='LIVE'&&
+  price!==null&&price>0;
+
+ return {
+
+  live,
+
+  bid:live?price:null,
+
+  ask:live?
+   price+c.spread:null,
+
+  ...c
+
+ };
+
+}
+
+function completePosition(p){
+
+ return (
+
+  ['LONG','SHORT'].includes(p.side)&&
+
+  num(p.entry)!==null&&
+  Number(p.entry)>0&&
+
+  num(p.lot)!==null&&
+  Number(p.lot)>0
+
+ );
+
+}
+
+function activePositions(){
+
+ return risk.positions.filter(
+  completePosition
+ );
+
+}
+
+function newPosition(){
+
+ risk.sequence++;
+
+ return {
+
+  id:Date.now()+'-'+risk.sequence,
+
+  side:'LONG',
+
+  entry:'',
+
+  lot:'',
+
+  created:Date.now()
+
+ };
+
+}
+
+function ensureInput(){
+
+ const last=risk.positions.at(-1);
+
+ if(!last||completePosition(last)){
+
+  risk.positions.push(
+   newPosition()
+  );
+
+  saveRisk();
+
+  return true;
+
+ }
+
+ return false;
+
+}
+
+ensureInput();
+
+// ==========================================
+// 03. PROFIT AND LOSS
+// ==========================================
+
+function positionResult(p,m){
+
+ if(!completePosition(p)||!m.live)
+  return null;
+
+ const entry=Number(p.entry);
+ const lot=Number(p.lot);
+
+ const exit=p.side==='LONG'?
+  m.bid:m.ask;
+
+ const move=p.side==='LONG'?
+  exit-entry:entry-exit;
+
+ const usd=move*lot*m.contract;
+
+ const jpy=usd*m.usdJpy;
+
+ const cashback=m.cashbackEnabled?
+  lot*m.cashback:0;
+
+ return {
+
+  exit,
+
+  move,
+
+  usd,
+
+  jpy,
+
+  cashback,
+
+  cashbackJPY:
+   cashback*m.usdJpy
+
+ };
+
+}
+
+function accountResult(){
+
+ const m=riskMarket();
+
+ const positions=activePositions();
+
+ const longLot=positions
+  .filter(p=>p.side==='LONG')
+  .reduce(
+   (a,p)=>a+Number(p.lot),0
+  );
+
+ const shortLot=positions
+  .filter(p=>p.side==='SHORT')
+  .reduce(
+   (a,p)=>a+Number(p.lot),0
+  );
+
+ let usd=0;
+ let jpy=0;
+ let cashback=0;
+
+ for(const p of positions){
+
+  const r=positionResult(p,m);
+
+  if(r){
+
+   usd+=r.usd;
+   jpy+=r.jpy;
+
+  }
+
+  cashback+=m.cashbackEnabled?
+   Number(p.lot)*m.cashback:0;
+
+ }
+
+ const valid=m.live||
+  positions.length===0;
+
+ const balance=Number(risk.balance)||0;
+
+ const accountPnl=valid?
+
+  risk.currency==='JPY'?
+   jpy:usd
+
+  :null;
+
+ const equity=accountPnl!==null?
+  balance+accountPnl:null;
+
+ const pnlRate=
+  balance>0&&accountPnl!==null?
+
+  accountPnl/balance*100:null;
+
+ const equityRate=
+  balance>0&&equity!==null?
+
+  equity/balance*100:null;
+
+ return {
+
+  market:m,
+
+  valid,
+
+  count:positions.length,
+
+  longLot,
+
+  shortLot,
+
+  totalLot:longLot+shortLot,
+
+  netLot:longLot-shortLot,
+
+  usd:valid?usd:null,
+
+  jpy:valid?jpy:null,
+
+  cashback,
+
+  accountPnl,
+
+  balance,
+
+  equity,
+
+  pnlRate,
+
+  equityRate
+
+ };
+
+}
+
+function usdText(v){
+
+ if(v===null||
+    !Number.isFinite(v))
+  return '--';
+
+ return (v<0?'-$':v>0?'+$':'$')+
+  Math.abs(v).toFixed(2);
+
+}
+
+function yenText(v){
+
+ if(v===null||
+    !Number.isFinite(v))
+  return '--';
+
+ return (v>0?'+':'')+
+
+  Math.round(v)
+   .toLocaleString('ja-JP')+
+
+  '円';
+
+}
+
+function accountText(v){
+
+ if(v===null||
+    !Number.isFinite(v))
+  return '--';
+
+ return risk.currency==='JPY'?
+
+  Math.round(v)
+   .toLocaleString('ja-JP')+'円'
+
+  :'$'+v.toFixed(2);
+
+}
+
+function pnlText(v){
+
+ return risk.currency==='JPY'?
+  yenText(v):usdText(v);
+
+}
+
+function percentText(v){
+
+ return v===null?
+  '--':v.toFixed(2)+'%';
+
+}
+
+function profitColor(v){
+
+ return v===null?'muted':
+  v>0?'green':
+  v<0?'red':'muted';
+
+}
+
+// ==========================================
+// 04. ADD RISK TAB
+// ==========================================
+
+document.title='XAUUSD JUDGE 3.4';
+
+document.querySelector('.header .sub')
+.innerHTML=
+
+ 'APP v3.4 / CORE <span id="version">'+
+ esc(latest?.version)+
+ '</span>';
+
+if(!tabs.includes('RISK')){
+
+ tabs.push('RISK');
+
+ const section=document.createElement(
+  'section'
+ );
+
+ section.id='RISK';
+ section.hidden=true;
+
+ $('tabs').appendChild(section);
+
+ const navButton=document.createElement(
+  'button'
+ );
+
+ navButton.dataset.tab='RISK';
+
+ navButton.innerHTML=
+  '<span>⬡</span>RISK';
+
+ document.querySelector('nav')
+  .appendChild(navButton);
+
+}
+
+function riskOpenTab(name){
+
+ tabs.forEach(t=>{
+
+  if($(t)){
+   $(t).hidden=t!==name;
+  }
+
+ });
+
+ document.querySelectorAll('nav button')
+ .forEach(b=>{
+
+  b.classList.toggle(
+   'active',
+   b.dataset.tab===name
+  );
+
+ });
+
+ if(name==='RISK'){
+  renderRisk();
+ }
+
+ window.scrollTo(0,0);
+
+}
+
+document.querySelectorAll('nav button')
+.forEach(b=>{
+
+ b.onclick=()=>riskOpenTab(
+  b.dataset.tab
+ );
+
+});
+
+// ==========================================
+// 05. ACCOUNT SETTINGS UI
+// ==========================================
+
+function initRiskUI(){
+
+ $('RISK').innerHTML=
+
+ card(
+
+  'ACCOUNT SETTINGS',
+
+  '<div class="grid">'+
+
+  '<div class="cell">'+
+  '<label>口座残高</label>'+
+  '<input id="riskBalance" '+
+  'class="risk-input" type="number" '+
+  'min="0" step="any">'+
+  '</div>'+
+
+  '<div class="cell">'+
+  '<label>口座通貨</label>'+
+  '<select id="riskCurrency" '+
+  'class="risk-input">'+
+  '<option value="JPY">JPY</option>'+
+  '<option value="USD">USD</option>'+
+  '</select>'+
+  '</div>'+
+
+  '</div>'+
+
+  '<button id="riskSaveBalance" '+
+  'class="risk-btn risk-long">'+
+  '口座残高を保存</button>'+
+
+  '<div id="riskMarketInfo"></div>'+
+
+  '<p class="note">'+
+  '実際のExness口座残高を入力。'+
+  '含み損益を含まない残高です。'+
+  '</p>'
+
+ )+
+
+ '<div id="riskSummary"></div>'+
+
+ '<div id="riskMonitor"></div>'+
+
+ card(
+
+  'HOLDING POSITIONS',
+
+  '<div id="riskPositionList"></div>'+
+
+  '<p class="note">'+
+  '建値とLOTの入力が完了すると、'+
+  '次の入力欄が自動追加されます。'+
+  '</p>'+
+
+  '<button id="riskCloseAll" '+
+  'class="risk-btn risk-danger">'+
+  '全ポジション一括決済（記録）'+
+  '</button>'+
+
+  '<p id="riskMessage" '+
+  'class="note"></p>'
+
+ )+
+
+ card(
+
+  'RISK LIMIT SETTINGS',
+
+  '<div class="grid grid3">'+
+
+  '<div class="cell">'+
+  '<label>警戒 %</label>'+
+  '<input id="riskWarning" '+
+  'class="risk-input" type="number" '+
+  'min="0.1" step="0.1">'+
+  '</div>'+
+
+  '<div class="cell">'+
+  '<label>危険 %</label>'+
+  '<input id="riskDanger" '+
+  'class="risk-input" type="number" '+
+  'min="0.1" step="0.1">'+
+  '</div>'+
+
+  '<div class="cell">'+
+  '<label>最大損失 %</label>'+
+  '<input id="riskMaximum" '+
+  'class="risk-input" type="number" '+
+  'min="0.1" step="0.1">'+
+  '</div>'+
+
+  '</div>'+
+
+  '<button id="riskSaveLimits" '+
+  'class="risk-btn">'+
+  'リスク設定を保存</button>'+
+
+  '<p class="note">'+
+  '警戒表示のみ。'+
+  '自動決済は行いません。'+
+  '</p>'
+
+ )+
+
+ '<div id="riskHistory"></div>'+
+
+ card(
+
+  'DATA MANAGEMENT',
+
+  '<button id="riskExport" '+
+  'class="risk-btn">'+
+  '管理データをコピー</button>'+
+
+  '<button id="riskReset" '+
+  'class="risk-btn red">'+
+  'RISKデータを全削除</button>'
+
+ );
+
+ $('riskBalance').value=risk.balance;
+
+ $('riskCurrency').value=risk.currency;
+
+ $('riskWarning').value=risk.warning;
+
+ $('riskDanger').value=risk.danger;
+
+ $('riskMaximum').value=risk.maximum;
+
+ $('riskSaveBalance').onclick=()=>{
+
+  const balance=num(
+   $('riskBalance').value
+  );
+
+  const currency=
+   $('riskCurrency').value;
+
+  if(balance===null||balance<0){
+
+   riskMessage(
+    '残高を確認してください',
+    true
+   );
+
+   return;
+
+  }
+
+  if(currency!==risk.currency&&
+     activePositions().length>0){
+
+   if(!confirm(
+    '口座通貨を変更します。'+
+    '入力した残高の通貨も確認してください。'
+   ))return;
+
+  }
+
+  risk.balance=balance;
+
+  risk.currency=currency;
+
+  saveRisk();
+
+  renderRisk();
+
+  riskMessage('残高を保存しました');
+
+ };
+
+ $('riskSaveLimits').onclick=()=>{
+
+  const w=num($('riskWarning').value);
+
+  const d=num($('riskDanger').value);
+
+  const x=num($('riskMaximum').value);
+
+  if(w===null||d===null||x===null||
+     w<=0||w>=d||d>=x||x>100){
+
+   riskMessage(
+    '警戒＜危険＜最大損失の順で設定してください',
+    true
+   );
+
+   return;
+
+  }
+
+  risk.warning=w;
+  risk.danger=d;
+  risk.maximum=x;
+
+  saveRisk();
+
+  renderRisk();
+
+  riskMessage(
+   'リスク設定を保存しました'
+  );
+
+ };
+
+ $('riskCloseAll').onclick=()=>{
+
+  const a=activePositions();
+
+  if(!a.length){
+
+   riskMessage(
+    '保有ポジションがありません',
+    true
+   );
+
+   return;
+
+  }
+
+  recordClose(
+   a.map(p=>p.id)
+  );
+
+ };
+
+ $('riskExport').onclick=async()=>{
+
+  try{
+
+   await navigator.clipboard.writeText(
+    JSON.stringify(risk,null,2)
+   );
+
+   riskMessage(
+    '管理データをコピーしました'
+   );
+
+  }catch(e){
+
+   riskMessage(
+    'コピーできませんでした',
+    true
+   );
+
+  }
+
+ };
+
+ $('riskReset').onclick=()=>{
+
+  if(!confirm(
+   '口座残高・保有ポジション・'+
+   '決済履歴をすべて削除しますか？'
+  ))return;
+
+  risk=defaultRisk();
+
+  ensureInput();
+
+  saveRisk();
+
+  initRiskUI();
+
+  renderRisk();
+
+ };
+
+ renderPositionInputs();
+
+}
+
+function riskMessage(v,error=false){
+
+ if(!$('riskMessage'))return;
+
+ $('riskMessage').textContent=v;
+
+ $('riskMessage').className=
+  error?'note red':'note green';
+
+}
+
+// ==========================================
+// 06. POSITION INPUT
+// ==========================================
+
+function positionHTML(p,i){
+
+ return (
+
+  '<div class="risk-position" '+
+  'data-risk-id="'+esc(p.id)+'">'+
+
+  '<div class="header">'+
+
+  '<b>POSITION '+
+
+  String(i+1).padStart(2,'0')+
+
+  '</b>'+
+
+  '<span id="riskState-'+p.id+'" '+
+  'class="risk-caption">'+
+  (completePosition(p)?
+   'REGISTERED':'NEW POSITION')+
+  '</span>'+
+
+  '</div>'+
+
+  '<div class="grid">'+
+
+  '<button data-side="LONG" '+
+  'class="risk-btn '+
+
+  (p.side==='LONG'?
+   'risk-long':'')+
+
+  '">LONG</button>'+
+
+  '<button data-side="SHORT" '+
+  'class="risk-btn '+
+
+  (p.side==='SHORT'?
+   'risk-short':'')+
+
+  '">SHORT</button>'+
+
+  '</div>'+
+
+  '<div class="grid">'+
+
+  '<div class="cell">'+
+  '<label>ENTRY PRICE</label>'+
+
+  '<input data-field="entry" '+
+  'class="risk-input" type="number" '+
+  'step="0.001" min="0" '+
+  'placeholder="建値" value="'+
+  esc(p.entry)+'">'+
+
+  '</div>'+
+
+  '<div class="cell">'+
+  '<label>LOT</label>'+
+
+  '<input data-field="lot" '+
+  'class="risk-input" type="number" '+
+  'step="0.01" min="0.01" '+
+  'placeholder="0.01" value="'+
+  esc(p.lot)+'">'+
+
+  '</div>'+
+
+  '</div>'+
+
+  '<div id="riskPnl-'+p.id+'"></div>'+
+
+  '<button data-close-position '+
+  'class="risk-btn risk-danger" '+
+
+  (completePosition(p)?'':'hidden')+
+
+  '>個別決済（記録）</button>'+
+
+  '<button data-remove-position '+
+  'class="risk-btn">'+
+  '入力行を削除・訂正</button>'+
+
+  '</div>'
+
+ );
+
+}
+
+function bindPosition(el,p){
+
+ el.querySelectorAll('[data-side]')
+ .forEach(b=>{
+
+  b.onclick=()=>{
+
+   p.side=b.dataset.side;
+
+   el.querySelectorAll('[data-side]')
+   .forEach(x=>{
+
+    x.className='risk-btn '+
+
+     (x.dataset.side===p.side?
+
+      p.side==='LONG'?
+       'risk-long':'risk-short'
+
+      :'');
+
+   });
+
+   saveRisk();
+
+   renderRisk();
+
+  };
+
+ });
+
+ el.querySelectorAll('[data-field]')
+ .forEach(input=>{
+
+  input.oninput=()=>{
+
+   p[input.dataset.field]=input.value;
+
+   saveRisk();
+
+   if(ensureInput()){
+
+    const last=risk.positions.at(-1);
+
+    const list=$('riskPositionList');
+
+    list.insertAdjacentHTML(
+     'beforeend',
+     positionHTML(
+      last,
+      risk.positions.length-1
+     )
+    );
+
+    bindPosition(
+     list.lastElementChild,
+     last
+    );
+
+   }
+
+   renderRisk();
+
+  };
+
+ });
+
+ el.querySelector(
+  '[data-close-position]'
+ ).onclick=()=>{
+
+  recordClose([p.id]);
+
+ };
+
+ el.querySelector(
+  '[data-remove-position]'
+ ).onclick=()=>{
+
+  if(completePosition(p)&&!confirm(
+
+   'この入力行を削除しますか？'+
+   '決済記録や残高変更は行いません。'
+
+  ))return;
+
+  risk.positions=risk.positions.filter(
+   x=>x.id!==p.id
+  );
+
+  ensureInput();
+
+  saveRisk();
+
+  renderPositionInputs();
+
+  renderRisk();
+
+ };
+
+}
+
+function renderPositionInputs(){
+
+ const list=$('riskPositionList');
+
+ if(!list)return;
+
+ list.innerHTML=risk.positions.map(
+  positionHTML
+ ).join('');
+
+ [...list.children].forEach(
+  (el,i)=>bindPosition(
+   el,risk.positions[i]
+  )
+ );
+
+}
+
+// ==========================================
+// 07. INDIVIDUAL POSITION PNL
+// ==========================================
+
+function renderPositionPnl(){
+
+ const m=riskMarket();
+
+ for(const p of risk.positions){
+
+  const box=$('riskPnl-'+p.id);
+
+  if(!box)continue;
+
+  const valid=completePosition(p);
+
+  const stateBox=$('riskState-'+p.id);
+
+  if(stateBox){
+
+   stateBox.textContent=valid?
+
+    p.side+' / REGISTERED':
+
+    'NEW POSITION';
+
+  }
+
+  const parent=box.parentElement;
+
+  const closeButton=parent.querySelector(
+   '[data-close-position]'
+  );
+
+  closeButton.hidden=!valid;
+
+  closeButton.disabled=!m.live;
+
+  if(!valid){
+
+   box.innerHTML=
+
+    '<p class="note">'+
+    '建値とLOTを入力してください'+
+    '</p>';
+
+   continue;
+
+  }
+
+  const r=positionResult(p,m);
+
+  if(!r){
+
+   box.innerHTML=
+
+    '<p class="red">'+
+    '価格停止中：損益計算不可'+
+    '</p>';
+
+   continue;
+
+  }
+
+  const accountPnl=
+
+   risk.currency==='JPY'?
+    r.jpy:r.usd;
+
+  box.innerHTML=
+
+   '<div class="risk-caption" '+
+   'style="margin-top:14px">'+
+   '推定含み損益</div>'+
+
+   '<div class="risk-pnl '+
+
+   profitColor(accountPnl)+
+
+   '">'+
+
+   esc(pnlText(accountPnl))+
+
+   '</div>'+
+
+   grid([
+
+    ['損益 USD',
+     usdText(r.usd),
+     profitColor(r.usd)],
+
+    ['損益 JPY',
+     yenText(r.jpy),
+     profitColor(r.jpy)],
+
+    ['推定決済価格',
+     fmt(r.exit,3)],
+
+    ['現在値幅',
+     signed(r.move),
+     profitColor(r.move)],
+
+    ['CB見込み',
+     '$'+r.cashback.toFixed(4),
+     'green'],
+
+    ['LOT',
+     Number(p.lot).toFixed(2)]
+
+   ]);
+
+ }
+
+}
+
+// ==========================================
+// 08. ACCOUNT EQUITY
+// ==========================================
+
+function renderAccount(){
+
+ const a=accountResult();
+
+ const m=a.market;
+
+ $('riskMarketInfo').innerHTML=
+
+  rows([
+
+   ['MARKET',
+    m.live?'LIVE':'STOPPED',
+    m.live?'green':'red'],
+
+   ['推定BID',
+    fmt(m.bid,3)],
+
+   ['推定ASK',
+    fmt(m.ask,3)],
+
+   ['SPREAD',
+    fmt(m.spread,3)],
+
+   ['USDJPY',
+    fmt(m.usdJpy)],
+
+   ['契約サイズ',
+    m.contract+' oz/lot']
+
+  ]);
+
+ $('riskSummary').innerHTML=
+
+  card(
+
+   'ACCOUNT EQUITY',
+
+   '<div class="hero">'+
+
+   '<div class="sub">'+
+   '推定有効証拠金'+
+   '</div>'+
+
+   '<div class="risk-equity '+
+
+   (a.equity!==null&&a.equity<=0?
+    'red':'')+
+
+   '">'+
+
+   esc(accountText(a.equity))+
+
+   '</div>'+
+
+   '<div class="sub">'+
+   'EQUITY / BALANCE'+
+   '</div>'+
+
+   '<div class="judge '+
+
+   profitColor(a.pnlRate)+
+
+   '">'+
+
+   esc(percentText(a.equityRate))+
+
+   '</div>'+
+
+   '</div>'+
+
+   grid([
+
+    ['口座残高',
+     accountText(a.balance)],
+
+    ['合計推定損益',
+     pnlText(a.accountPnl),
+     profitColor(a.accountPnl)],
+
+    ['損益 USD',
+     usdText(a.usd),
+     profitColor(a.usd)],
+
+    ['損益 JPY',
+     yenText(a.jpy),
+     profitColor(a.jpy)],
+
+    ['損益率',
+     percentText(a.pnlRate),
+     profitColor(a.pnlRate)],
+
+    ['保有数',
+     a.count],
+
+    ['LONG LOT',
+     a.longLot.toFixed(2),
+     'green'],
+
+    ['SHORT LOT',
+     a.shortLot.toFixed(2),
+     'red'],
+
+    ['合計LOT',
+     a.totalLot.toFixed(2)],
+
+    ['NET LOT',
+     (a.netLot>0?'+':'')+
+     a.netLot.toFixed(2),
+     profitColor(a.netLot)],
+
+    ['CB見込み USD',
+     '$'+a.cashback.toFixed(4),
+     'green'],
+
+    ['CB見込み JPY',
+     yenText(a.cashback*m.usdJpy),
+     'green']
+
+   ])+
+
+   '<p class="note">'+
+   '有効証拠金＝残高＋推定含み損益。'+
+   'CBは有効証拠金に含めません。'+
+   '</p>'
+
+  );
+
+ $('riskCloseAll').disabled=
+
+  !m.live||a.count===0;
+
+}
+
+// ==========================================
+// 09. RISK MONITOR
+// ==========================================
+
+function renderMonitor(){
+
+ const a=accountResult();
+
+ const rate=a.pnlRate;
+
+ let mode='NORMAL';
+
+ let cls='risk-safe';
+
+ let message='設定した損失範囲内';
+
+ if(!a.market.live&&a.count>0){
+
+  mode='MARKET STOPPED';
+
+  cls='risk-warning';
+
+  message='価格停止中：評価できません';
+
+ }else if(rate===null){
+
+  mode='BALANCE REQUIRED';
+
+  cls='risk-warning';
+
+  message='口座残高を入力してください';
+
+ }else if(rate<=-risk.maximum){
+
+  mode='MAXIMUM LOSS';
+
+  cls='risk-alert';
+
+  message='最大許容損失に到達';
+
+ }else if(rate<=-risk.danger){
+
+  mode='DANGER';
+
+  cls='risk-alert';
+
+  message='危険ラインに到達';
+
+ }else if(rate<=-risk.warning){
+
+  mode='WARNING';
+
+  cls='risk-warning';
+
+  message='警戒ラインに到達';
+
+ }
+
+ const loss=rate===null?
+  0:Math.max(0,-rate);
+
+ const bar=Math.min(
+  100,
+  loss/risk.maximum*100
+ );
+
+ $('riskMonitor').innerHTML=
+
+  card(
+
+   'RISK MONITOR',
+
+   '<div class="'+cls+'">'+
+
+   '<b>'+esc(mode)+'</b>'+
+
+   '<div style="font-size:12px;'+
+   'margin-top:6px">'+
+
+   esc(message)+
+
+   '</div></div>'+
+
+   row(
+
+    '現在の損失率',
+
+    rate===null?
+     '--':loss.toFixed(2)+'%',
+
+    loss>=risk.danger?'red':
+    loss>=risk.warning?'yellow':
+    'green'
+
+   )+
+
+   '<div class="track">'+
+
+   '<div class="fill" style="width:'+
+
+   bar+'%;background:'+
+
+   (loss>=risk.danger?'#ff7d8b':
+    loss>=risk.warning?'#f5b942':
+    '#72e6ad')+
+
+   '"></div></div>'+
+
+   rows([
+
+    ['警戒 '+risk.warning+'%',
+
+     accountText(
+      a.balance*risk.warning/100
+     ),
+
+     'yellow'],
+
+    ['危険 '+risk.danger+'%',
+
+     accountText(
+      a.balance*risk.danger/100
+     ),
+
+     'red'],
+
+    ['最大損失 '+risk.maximum+'%',
+
+     accountText(
+      a.balance*risk.maximum/100
+     ),
+
+     'red']
+
+   ])+
+
+   '<p class="note">'+
+   '残高に対する含み損の割合です。'+
+   '証拠金維持率ではありません。'+
+   '</p>'
+
+  );
+
+}
+
+// ==========================================
+// 10. CLOSE POSITION RECORD
+// ==========================================
+
+function recordClose(ids){
+
+ const selected=activePositions().filter(
+  p=>ids.includes(p.id)
+ );
+
+ if(!selected.length)return;
+
+ const m=riskMarket();
+
+ if(!m.live){
+
+  riskMessage(
+   '価格停止中は決済記録できません',
+   true
+  );
+
+  return;
+
+ }
+
+ const preview=selected.map(p=>({
+
+  p,
+
+  r:positionResult(p,m)
+
+ }));
+
+ const estimate=preview.reduce(
+
+  (a,x)=>a+
+
+  (risk.currency==='JPY'?
+   x.r.jpy:x.r.usd),
+
+  0
+
+ );
+
+ const ok=confirm(
+
+  selected.length+'件の決済を記録します。\n'+
+
+  '推定損益：'+
+  pnlText(estimate)+'\n\n'+
+
+  '実際のExness注文は決済されません。\n'+
+
+  'Exnessで決済済みの場合のみ確定してください。'
+
+ );
+
+ if(!ok)return;
+
+ const actual=prompt(
+
+  'Exnessで確定した合計決済損益を'+
+  risk.currency+'で入力してください。\n'+
+
+  '推定値で記録する場合は初期値のまま確定。',
+
+  estimate.toFixed(
+   risk.currency==='JPY'?0:2
+  )
+
+ );
+
+ if(actual===null)return;
+
+ const amount=num(actual);
+
+ if(amount===null){
+
+  riskMessage(
+   '決済損益を確認してください',
+   true
+  );
+
+  return;
+
+ }
+
+ const groupId='CLOSE-'+Date.now();
+
+ for(const x of preview){
+
+  const p=x.p;
+
+  const r=x.r;
+
+  risk.history.push({
+
+   ...p,
+
+   groupId,
+
+   groupCount:selected.length,
+
+   exit:r.exit,
+
+   estimatedUSD:r.usd,
+
+   estimatedJPY:r.jpy,
+
+   cashback:r.cashback,
+
+   spread:m.spread,
+
+   usdJpy:m.usdJpy,
+
+   contract:m.contract,
+
+   currency:risk.currency,
+
+   closed:Date.now(),
+
+   actualProfit:
+    selected.length===1?
+    amount:null
+
+  });
+
+ }
+
+ risk.history.push({
+
+  type:'SETTLEMENT',
+
+  groupId,
+
+  count:selected.length,
+
+  actualProfit:amount,
+
+  estimatedProfit:estimate,
+
+  currency:risk.currency,
+
+  closed:Date.now()
+
+ });
+
+ risk.balance+=amount;
+
+ risk.positions=risk.positions.filter(
+  p=>!ids.includes(p.id)
+ );
+
+ ensureInput();
+
+ saveRisk();
+
+ $('riskBalance').value=risk.balance;
+
+ renderPositionInputs();
+
+ renderRisk();
+
+ riskMessage(
+
+  selected.length+
+  '件の決済を記録しました'
+
+ );
+
+}
+
+// ==========================================
+// 11. CLOSE HISTORY
+// ==========================================
+
+function renderRiskHistory(){
+
+ const settlements=risk.history.filter(
+  h=>h.type==='SETTLEMENT'
+ );
+
+ const trades=risk.history.filter(
+  h=>h.type!=='SETTLEMENT'
+ );
+
+ const jpy=settlements
+
+  .filter(h=>h.currency==='JPY')
+
+  .reduce(
+   (a,h)=>a+Number(h.actualProfit||0),
+   0
+  );
+
+ const usd=settlements
+
+  .filter(h=>h.currency==='USD')
+
+  .reduce(
+   (a,h)=>a+Number(h.actualProfit||0),
+   0
+  );
+
+ const cb=trades.reduce(
+  (a,h)=>a+Number(h.cashback||0),
+  0
+ );
+
+ const summary=grid([
+
+  ['決済ポジション数',
+   trades.length],
+
+  ['決済記録回数',
+   settlements.length],
+
+  ['記録損益 JPY',
+   yenText(jpy),
+   profitColor(jpy)],
+
+  ['記録損益 USD',
+   usdText(usd),
+   profitColor(usd)],
+
+  ['CB見込み USD',
+   '$'+cb.toFixed(4),
+   'green']
+
+ ]);
+
+ const history=settlements
+
+  .slice()
+
+  .reverse()
+
+  .slice(0,50)
+
+  .map(h=>{
+
+   const positions=trades.filter(
+    p=>p.groupId===h.groupId
+   );
+
+   const result=
+
+    h.currency==='JPY'?
+
+     yenText(h.actualProfit):
+
+     usdText(h.actualProfit);
+
+   return (
+
+    '<div class="risk-position">'+
+
+    rows([
+
+     ['決済日時',
+      date(h.closed)],
+
+     ['決済数',
+      h.count],
+
+     ['記録損益',
+      result,
+      profitColor(h.actualProfit)]
+
+    ])+
+
+    table(
+
+     [
+      'SIDE',
+      'ENTRY',
+      'LOT',
+      '推定EXIT',
+      '推定USD'
+     ],
+
+     positions.map(p=>[
+
+      p.side,
+
+      fmt(p.entry,3),
+
+      Number(p.lot).toFixed(2),
+
+      fmt(p.exit,3),
+
+      usdText(p.estimatedUSD)
+
+     ])
+
+    )+
+
+    '</div>'
+
+   );
+
+  }).join('');
+
+ $('riskHistory').innerHTML=
+
+  card(
+
+   'RISK / CLOSE HISTORY',
+
+   summary+
+
+   (history||
+
+    '<p class="note">'+
+    '決済履歴なし'+
+    '</p>')
+
+  );
+
+}
+
+// ==========================================
+// 12. RENDER ENGINE
+// ==========================================
+
+function renderRisk(){
+
+ if(!$('riskSummary'))return;
+
+ renderAccount();
+
+ renderPositionPnl();
+
+ renderMonitor();
+
+ renderRiskHistory();
+
+ if(storageError){
+
+  riskMessage(
+
+   '保存エラー：データを保持できない可能性があります',
+
+   true
+
+  );
+
+ }
+
+}
+
+initRiskUI();
+
+renderRisk();
+
+setInterval(()=>{
+
+ if(!$('RISK').hidden){
+
+  renderRisk();
+
+ }
+
+},1000);
+
+document.addEventListener(
+
+ 'visibilitychange',
+
+ ()=>{
+
+  if(document.hidden){
+
+   saveRisk();
+
+  }else if(!$('RISK').hidden){
+
+   renderRisk();
+
+  }
+
+ }
+
+);
+
+})();
+</script>
 </body>
 </html>
